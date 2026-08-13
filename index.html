@@ -1,0 +1,3232 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QMS 문서 정합성 검사 프로그램</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS (xlsx) CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- ExcelJS CDN (Cell Highlighting & Formatting Support) -->
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.3.0/dist/exceljs.min.js"></script>
+  <!-- FileSaver CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@300;400;500;600;700&display=swap');
+
+    body {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+      background-color: #0b1329;
+      color: #f8fafc;
+    }
+
+    .glass-card {
+      background: rgba(30, 41, 59, 0.75);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 1rem;
+    }
+
+    .glass-card-hover {
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .glass-card-hover:hover {
+      border-color: rgba(59, 130, 246, 0.5);
+      transform: translateY(-2px);
+      box-shadow: 0 12px 30px -10px rgba(59, 130, 246, 0.15);
+    }
+
+    .dropzone-active {
+      border-color: #3b82f6 !important;
+      background-color: rgba(59, 130, 246, 0.15) !important;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: #0b1329;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+
+<body class="min-h-screen flex flex-col justify-between antialiased selection:bg-blue-500 selection:text-white">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col space-y-2 pointer-events-none"></div>
+
+  <!-- Navigation Header -->
+  <header class="sticky top-0 z-40 bg-slate-900/90 backdrop-blur-md border-b border-slate-800/80 px-6 py-4">
+    <div class="max-w-7xl mx-auto flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <div
+          class="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-cyan-500 flex items-center justify-center shadow-lg shadow-blue-500/20">
+          <i data-lucide="shield-check" class="w-6 h-6 text-white"></i>
+        </div>
+        <div>
+          <div class="flex items-center space-x-2">
+            <h1 id="txt-title"
+              class="text-xl font-bold bg-gradient-to-r from-white via-slate-100 to-slate-400 bg-clip-text text-transparent">
+              QMS 문서 정합성 검사 시스템
+            </h1>
+          </div>
+          <p id="txt-subtitle" class="text-xs text-slate-400">관리계획서 기준 하위 문서 정합성 자동 검사 시스템</p>
+        </div>
+      </div>
+
+      <div class="flex items-center space-x-3">
+        <!-- Language Switcher Toggle -->
+        <div
+          class="inline-flex p-1 bg-slate-900 border border-slate-700/80 rounded-xl text-xs font-semibold shadow-inner">
+          <button id="lang-btn-kor" onclick="setLanguage('kor')"
+            class="px-2.5 py-1 rounded-lg transition-all duration-200 bg-blue-600 text-white shadow-sm cursor-pointer">
+            KOR
+          </button>
+          <button id="lang-btn-eng" onclick="setLanguage('eng')"
+            class="px-2.5 py-1 rounded-lg transition-all duration-200 text-slate-400 hover:text-white cursor-pointer">
+            ENG
+          </button>
+        </div>
+
+        <button id="btn-reset" onclick="resetAll()"
+          class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-medium flex items-center space-x-1.5 transition">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          <span id="txt-reset">초기화</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="max-w-7xl mx-auto px-6 py-8 flex-grow w-full space-y-8">
+
+    <!-- Rules & Guide Banner -->
+    <div
+      class="bg-gradient-to-r from-blue-950/60 via-slate-900 to-indigo-950/40 border border-blue-800/40 rounded-2xl p-5 shadow-xl">
+      <div class="flex items-start space-x-4">
+        <div class="p-3 bg-blue-500/10 rounded-xl text-blue-400 border border-blue-500/20">
+          <i data-lucide="shield-check" class="w-6 h-6 text-blue-400"></i>
+        </div>
+        <div class="text-xs sm:text-sm text-slate-300 space-y-2 flex-1">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-blue-200 text-base flex items-center space-x-2">
+              <span id="txt-guide-title">QMS 문서 정합성 검사 가이드</span>
+            </h3>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1.5 text-slate-400 text-xs">
+            <div class="flex items-start space-x-1.5">
+              <span class="text-emerald-400 font-bold">✓</span>
+              <span id="txt-guide-rule1"><b>상위 기준 문서</b>: [관리계획서] 파일을 선택하여 업로드하세요.</span>
+            </div>
+            <div class="flex items-start space-x-1.5">
+              <span class="text-emerald-400 font-bold">✓</span>
+              <span id="txt-guide-rule2"><b>검사 대상 5종 문서</b>: 검사표준서, 설비일상점검표, 스크류 점검일지, 작업조건기록지, PFMEA</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 1: Upload Documents -->
+    <section class="space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center space-x-2">
+          <span
+            class="w-7 h-7 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shadow-md shadow-blue-500/30">1</span>
+          <h2 id="txt-step1-title" class="text-lg font-bold text-white">문서 파일 업로드 (총 6종)</h2>
+        </div>
+        <span id="txt-step1-subtitle" class="text-xs text-slate-400">문서별 지원 확장자는 각 업로드 칸 아래 안내를 확인하세요.</span>
+      </div>
+
+      <!-- Document Cards Grid -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+
+        <!-- 1. Control Plan (Master) -->
+        <div
+          class="md:col-span-3 glass-card border-blue-500/40 p-5 space-y-3 bg-gradient-to-r from-blue-950/40 via-slate-900/60 to-slate-900/40">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-2">
+              <span
+                class="px-2.5 py-1 bg-blue-500/20 border border-blue-400/30 text-blue-300 text-xs font-semibold rounded-md flex items-center space-x-1">
+                <i data-lucide="crown" class="w-3.5 h-3.5 text-amber-400"></i>
+                <span id="card-master-badge">상위 기준 문서</span>
+              </span>
+              <h3 id="card-title-cp" class="font-bold text-white text-base">관리계획서 (Control Plan) <span
+                  class="text-red-400 font-bold ml-1">(필수)</span></h3>
+            </div>
+            <div id="status-cp"
+              class="text-xs font-medium px-2.5 py-1 rounded-md bg-slate-800 text-slate-400 border border-slate-700">
+              미업로드
+            </div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row items-center gap-3">
+            <label id="dropzone-cp"
+              class="w-full flex-1 border-2 border-dashed border-blue-500/30 hover:border-blue-400 bg-slate-800/40 hover:bg-slate-800/80 rounded-xl p-4 cursor-pointer text-center transition">
+              <input type="file" id="file-cp" accept=".xlsx,.xls,.csv,.pdf" class="hidden"
+                onchange="handleFileUpload('cp', event)">
+              <div class="flex items-center justify-center space-x-3 text-slate-300">
+                <i data-lucide="file-up" class="w-5 h-5 text-blue-400"></i>
+                <span class="text-sm font-medium" id="label-cp">관리계획서 파일 선택 (엑셀/PDF, 클릭 또는 드래그앤드롭)</span>
+              </div>
+            </label>
+            <div id="file-list-cp" class="hidden space-y-1 mt-2"></div>
+            <div id="sheet-select-wrapper-cp" class="hidden min-w-[240px]">
+              <label id="card-cp-sheet-lbl" class="text-xs text-slate-400 block mb-1 font-medium">적용 시트 (최신 시트
+                자동선택):</label>
+              <select id="sheet-select-cp" onchange="onSheetChange('cp')"
+                class="w-full bg-slate-800 border border-slate-700 rounded-lg text-xs p-2 text-slate-200 focus:outline-none focus:border-blue-500"></select>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-500 mt-2" id="ext-hint-cp">※ 지원 확장자: .xlsx, .xls, .csv, .pdf (사진은 인식 정확도가 떨어져 지원하지 않습니다)</p>
+        </div>
+
+        <!-- 2. Inspection Standard -->
+        <div class="glass-card p-4 space-y-3 glass-card-hover">
+          <div class="flex items-center justify-between">
+            <h4 class="font-semibold text-slate-200 text-sm flex items-center space-x-1.5">
+              <span class="text-blue-400 font-mono">01.</span>
+              <span id="card-title-is">검사표준서 <span class="text-emerald-400 font-bold ml-1">(선택)</span></span>
+            </h4>
+            <span id="status-is"
+              class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">미업로드</span>
+          </div>
+          <label id="dropzone-is"
+            class="block border border-dashed border-slate-700 hover:border-slate-500 bg-slate-900/50 rounded-lg p-3 cursor-pointer text-center transition">
+            <input type="file" id="file-is" accept=".xlsx,.xls,.csv,.pdf" class="hidden"
+              onchange="handleFileUpload('is', event)">
+            <span class="text-xs text-slate-400 truncate block" id="label-is">파일 선택</span>
+          </label>
+          <p class="text-[10px] text-slate-500" id="ext-hint-is">지원 확장자: .xlsx, .xls, .csv, .pdf (엑셀/PDF만 가능, 사진은 인식률이 낮아 지원하지 않습니다)</p>
+          <div id="file-list-is" class="hidden space-y-1 mt-2"></div>
+          <div id="sheet-select-wrapper-is" class="hidden">
+            <select id="sheet-select-is" onchange="onSheetChange('is')"
+              class="w-full bg-slate-800 border border-slate-700 rounded text-xs p-1.5 text-slate-300"></select>
+          </div>
+        </div>
+
+        <!-- 3. Daily Equipment Inspection -->
+        <div class="glass-card p-4 space-y-3 glass-card-hover">
+          <div class="flex items-center justify-between">
+            <div>
+              <h4 class="font-semibold text-slate-200 text-sm flex items-center space-x-1.5">
+                <span class="text-blue-400 font-mono">02.</span>
+                <span id="card-title-eq">설비일상점검표 <span class="text-red-400 font-bold ml-1">(필수)</span></span>
+              </h4>
+              <span id="card-sub-eq" class="text-[10px] text-slate-400 block">(설비 일일 점검일지)</span>
+            </div>
+            <span id="status-eq"
+              class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">미업로드</span>
+          </div>
+          <label id="dropzone-eq"
+            class="block border border-dashed border-slate-700 hover:border-slate-500 bg-slate-900/50 rounded-lg p-3 cursor-pointer text-center transition">
+            <input type="file" id="file-eq" accept=".xlsx,.xls,.csv,.pdf" class="hidden"
+              onchange="handleFileUpload('eq', event)">
+            <span class="text-xs text-slate-400 truncate block" id="label-eq">파일 선택</span>
+          </label>
+          <p class="text-[10px] text-slate-500" id="ext-hint-eq">지원 확장자: .xlsx, .xls, .csv, .pdf (엑셀/PDF만 가능, 사진은 인식률이 낮아 지원하지 않습니다)</p>
+          <div id="file-list-eq" class="hidden space-y-1 mt-2"></div>
+          <div id="sheet-select-wrapper-eq" class="hidden">
+            <select id="sheet-select-eq" onchange="onSheetChange('eq')"
+              class="w-full bg-slate-800 border border-slate-700 rounded text-xs p-1.5 text-slate-300"></select>
+          </div>
+        </div>
+
+        <!-- 4. Screw Inspection Log -->
+        <div class="glass-card p-4 space-y-3 glass-card-hover">
+          <div class="flex items-center justify-between">
+            <div>
+              <h4 class="font-semibold text-slate-200 text-sm flex items-center space-x-1.5">
+                <span class="text-blue-400 font-mono">03.</span>
+                <span id="card-title-sc">스크류 점검일지 <span class="text-red-400 font-bold ml-1">(필수)</span></span>
+              </h4>
+              <span id="card-sub-sc" class="text-[10px] text-slate-400 block">(스크류 점검일지)</span>
+            </div>
+            <span id="status-sc"
+              class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">미업로드</span>
+          </div>
+          <label id="dropzone-sc"
+            class="block border border-dashed border-slate-700 hover:border-slate-500 bg-slate-900/50 rounded-lg p-3 cursor-pointer text-center transition">
+            <input type="file" id="file-sc" accept=".xlsx,.xls,.csv,.pdf" class="hidden"
+              onchange="handleFileUpload('sc', event)">
+            <span class="text-xs text-slate-400 truncate block" id="label-sc">파일 선택</span>
+          </label>
+          <p class="text-[10px] text-slate-500" id="ext-hint-sc">지원 확장자: .xlsx, .xls, .csv, .pdf (엑셀/PDF만 가능, 사진은 인식률이 낮아 지원하지 않습니다)</p>
+          <div id="file-list-sc" class="hidden space-y-1 mt-2"></div>
+          <div id="sheet-select-wrapper-sc" class="hidden">
+            <select id="sheet-select-sc" onchange="onSheetChange('sc')"
+              class="w-full bg-slate-800 border border-slate-700 rounded text-xs p-1.5 text-slate-300"></select>
+          </div>
+        </div>
+
+        <!-- 5. Work Condition Record -->
+        <div class="glass-card p-4 space-y-3 glass-card-hover">
+          <div class="flex items-center justify-between">
+            <div>
+              <h4 class="font-semibold text-slate-200 text-sm flex items-center space-x-1.5">
+                <span class="text-blue-400 font-mono">04.</span>
+                <span id="card-title-wc">작업조건기록지 <span class="text-red-400 font-bold ml-1">(필수)</span></span>
+              </h4>
+              <span id="card-sub-wc" class="text-[10px] text-slate-400 block">(셋업 & 일일 성형 조건 기록지)</span>
+            </div>
+            <span id="status-wc"
+              class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">미업로드</span>
+          </div>
+          <label id="dropzone-wc"
+            class="block border border-dashed border-slate-700 hover:border-slate-500 bg-slate-900/50 rounded-lg p-3 cursor-pointer text-center transition">
+            <input type="file" id="file-wc" accept=".xlsx,.xls,.csv,.pdf" class="hidden"
+              onchange="handleFileUpload('wc', event)">
+            <span class="text-xs text-slate-400 truncate block" id="label-wc">파일 선택</span>
+          </label>
+          <p class="text-[10px] text-slate-500" id="ext-hint-wc">지원 확장자: .xlsx, .xls, .csv, .pdf (엑셀/PDF만 가능, 사진은 인식률이 낮아 지원하지 않습니다)</p>
+          <div id="file-list-wc" class="hidden space-y-1 mt-2"></div>
+          <div id="sheet-select-wrapper-wc" class="hidden">
+            <select id="sheet-select-wc" onchange="onSheetChange('wc')"
+              class="w-full bg-slate-800 border border-slate-700 rounded text-xs p-1.5 text-slate-300"></select>
+          </div>
+        </div>
+
+        <!-- 6. PFMEA -->
+        <div class="glass-card p-4 space-y-3 glass-card-hover">
+          <div class="flex items-center justify-between">
+            <div>
+              <h4 class="font-semibold text-slate-200 text-sm flex items-center space-x-1.5">
+                <span class="text-blue-400 font-mono">05.</span>
+                <span id="card-title-pf">PFMEA <span class="text-emerald-400 font-bold ml-1">(선택)</span></span>
+              </h4>
+              <span id="card-sub-pf" class="text-[10px] text-slate-400 block">(공정 FMEA 문서)</span>
+            </div>
+            <span id="status-pf"
+              class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">미업로드</span>
+          </div>
+          <label id="dropzone-pf"
+            class="block border border-dashed border-slate-700 hover:border-slate-500 bg-slate-900/50 rounded-lg p-3 cursor-pointer text-center transition">
+            <input type="file" id="file-pf" accept=".xlsx,.xls,.csv,.pdf" class="hidden"
+              onchange="handleFileUpload('pf', event)">
+            <span class="text-xs text-slate-400 truncate block" id="label-pf">파일 선택</span>
+          </label>
+          <p class="text-[10px] text-slate-500" id="ext-hint-pf">지원 확장자: .xlsx, .xls, .csv, .pdf (엑셀/PDF만 가능, 사진은 인식률이 낮아 지원하지 않습니다)</p>
+          <div id="file-list-pf" class="hidden space-y-1 mt-2"></div>
+          <div id="sheet-select-wrapper-pf" class="hidden">
+            <select id="sheet-select-pf" onchange="onSheetChange('pf')"
+              class="w-full bg-slate-800 border border-slate-700 rounded text-xs p-1.5 text-slate-300"></select>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Action Button Container -->
+      <div class="flex items-center justify-end pt-2">
+        <button id="btn-run-analysis" onclick="runAnalysis()"
+          class="px-7 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold rounded-xl flex items-center space-x-2 transition shadow-xl shadow-blue-600/30 cursor-pointer active:scale-95 w-full sm:w-auto justify-center">
+          <i data-lucide="play" class="w-5 h-5"></i>
+          <span id="txt-run-analysis">정합성 검사 시작하기</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Step 2: Dashboard Results -->
+    <section id="dashboard-section" class="hidden space-y-6">
+
+      <div
+        class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-t border-slate-800 pt-6">
+        <div class="flex items-center space-x-2">
+          <span
+            class="w-7 h-7 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shadow-md shadow-blue-500/30">2</span>
+          <h2 id="txt-step2-title" class="text-lg font-bold text-white">정합성 검사 결과 대시보드</h2>
+        </div>
+
+        <!-- Export Action Group -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="exportExcelWithHighlight()"
+            class="px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-semibold rounded-xl flex items-center space-x-1.5 transition shadow-lg shadow-emerald-600/20">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+            <span id="txt-export-btn">정합성 검사 결과 다운로드</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Metric Cards -->
+      <div class="grid grid-cols-2 sm:grid-cols-8 gap-2">
+        <!-- Grand Total (Total Inspection Items: Valid + Skipped) -->
+        <div class="glass-card p-3 flex flex-col justify-between border-l-4 border-l-blue-500 bg-blue-950/40">
+          <div class="flex items-center justify-between">
+            <span id="metric-lbl-grand-total" class="text-[11px] text-blue-300 font-bold">총 검사 수</span>
+            <i data-lucide="layers" class="w-3.5 h-3.5 text-blue-400"></i>
+          </div>
+          <span id="metric-grand-total" class="text-xl font-extrabold text-blue-300">0</span>
+        </div>
+        <!-- Valid Total -->
+        <div class="glass-card p-3 flex flex-col justify-between">
+          <span id="metric-lbl-valid-total" class="text-[11px] text-slate-400 font-medium">검사 진행</span>
+          <span id="metric-total" class="text-xl font-extrabold text-slate-100">0</span>
+        </div>
+        <!-- MATCH -->
+        <div class="glass-card p-3 flex flex-col justify-between border-l-4 border-l-emerald-500">
+          <div class="flex items-center justify-between">
+            <span id="metric-lbl-match" class="text-[11px] text-emerald-400 font-semibold">MATCH (일치)</span>
+            <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-400"></i>
+          </div>
+          <span id="metric-match" class="text-xl font-extrabold text-emerald-400">0</span>
+        </div>
+        <!-- MISMATCH -->
+        <div class="glass-card p-3 flex flex-col justify-between border-l-4 border-l-rose-500">
+          <div class="flex items-center justify-between">
+            <span id="metric-lbl-mismatch" class="text-[11px] text-rose-400 font-semibold">MISMATCH</span>
+            <i data-lucide="x-circle" class="w-3.5 h-3.5 text-rose-400"></i>
+          </div>
+          <span id="metric-mismatch" class="text-xl font-extrabold text-rose-400">0</span>
+        </div>
+        <!-- MISMATCH (단위) -->
+        <div class="glass-card p-3 flex flex-col justify-between border-l-4 border-l-orange-500">
+          <div class="flex items-center justify-between">
+            <span id="metric-lbl-unit-mismatch" class="text-[11px] text-orange-400 font-semibold">MISMATCH (단위)</span>
+            <i data-lucide="ruler" class="w-3.5 h-3.5 text-orange-400"></i>
+          </div>
+          <span id="metric-unit-mismatch" class="text-xl font-extrabold text-orange-400">0</span>
+        </div>
+        <!-- MISSING -->
+        <div class="glass-card p-3 flex flex-col justify-between border-l-4 border-l-amber-500">
+          <div class="flex items-center justify-between">
+            <span id="metric-lbl-missing" class="text-[11px] text-amber-400 font-semibold">MISSING</span>
+            <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-amber-400"></i>
+          </div>
+          <span id="metric-missing" class="text-xl font-extrabold text-amber-400">0</span>
+        </div>
+        <!-- REVIEW -->
+        <div class="glass-card p-3 flex flex-col justify-between border-l-4 border-l-purple-500">
+          <div class="flex items-center justify-between">
+            <span id="metric-lbl-review" class="text-[11px] text-purple-400 font-semibold">REVIEW</span>
+            <i data-lucide="help-circle" class="w-3.5 h-3.5 text-purple-400"></i>
+          </div>
+          <span id="metric-review" class="text-xl font-extrabold text-purple-400">0</span>
+        </div>
+        <!-- SKIPPED -->
+        <div class="glass-card p-3 flex flex-col justify-between border-l-4 border-l-slate-500 bg-slate-900/40">
+          <div class="flex items-center justify-between">
+            <span id="metric-lbl-skipped" class="text-[11px] text-slate-400 font-semibold">SKIPPED</span>
+            <i data-lucide="minus-circle" class="w-3.5 h-3.5 text-slate-500"></i>
+          </div>
+          <span id="metric-skipped" class="text-xl font-extrabold text-slate-400">0</span>
+        </div>
+      </div>
+
+      <!-- Filters & Search Bar -->
+      <div class="glass-card p-4 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center space-x-2">
+          <span id="txt-filter-doc-label" class="text-xs text-slate-400 font-medium">대상 문서:</span>
+          <select id="filter-doc" onchange="applyFilters()"
+            class="bg-slate-800 border border-slate-700 text-xs rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-blue-500">
+            <option value="ALL">전체 하위 문서 (5종)</option>
+            <option value="검사표준서">검사표준서</option>
+            <option value="설비일상점검표">설비일상점검표 (설비 일일 점검일지)</option>
+            <option value="스크류 점검일지">스크류 점검일지</option>
+            <option value="작업조건기록지">작업조건기록지 (셋업 & 일일 성형 조건 기록지)</option>
+            <option value="PFMEA">PFMEA</option>
+          </select>
+        </div>
+
+        <div class="flex items-center space-x-2">
+          <span id="txt-filter-status-label" class="text-xs text-slate-400 font-medium">판정 상태:</span>
+          <select id="filter-status" onchange="applyFilters()"
+            class="bg-slate-800 border border-slate-700 text-xs rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-blue-500">
+            <option value="ALL">전체 상태</option>
+            <option value="MATCH">MATCH (일치)</option>
+            <option value="MISMATCH">MISMATCH (불일치)</option>
+            <option value="MISMATCH (단위)">MISMATCH (단위)</option>
+            <option value="MISSING">MISSING (누락)</option>
+            <option value="REVIEW">REVIEW (검토필요)</option>
+            <option value="SKIPPED">SKIPPED (검사패스)</option>
+          </select>
+        </div>
+
+        <div class="flex-grow max-w-xs relative">
+          <input type="text" id="search-keyword" onkeyup="applyFilters()" placeholder="키워드 / 공정명 / 규격 검색..."
+            class="w-full bg-slate-800 border border-slate-700 text-xs rounded-lg pl-8 pr-3 py-2 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500">
+          <i data-lucide="search" class="w-4 h-4 text-slate-500 absolute left-2.5 top-2.5"></i>
+        </div>
+      </div>
+
+      <!-- Results Table -->
+      <div class="glass-card overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-800/80 text-slate-300 font-semibold border-b border-slate-700">
+              <tr>
+                <th id="th-verdict" class="p-3">판정</th>
+                <th id="th-raw-method" class="p-3">관리기록방법 (원본 text)</th>
+                <th id="th-target-doc" class="p-3">대상 문서명</th>
+                <th id="th-chosen-keyword" class="p-3">채택 키워드</th>
+                <th id="th-cp-spec" class="p-3">관리계획서 규격 (하한/Nom/상한/단위)</th>
+                <th id="th-target-spec" class="p-3">대상문서 매칭키워드 & 규격</th>
+                <th id="th-detail-note" class="p-3">분석 결과 사유</th>
+              </tr>
+            </thead>
+            <tbody id="result-tbody" class="divide-y divide-slate-800/80 text-slate-300">
+              <!-- Rows injected dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-800/80 py-4 px-6 text-center text-xs text-slate-500">
+    QMS Document Consistency Checker &copy; 2026. Antigravity Quality Systems.
+  </footer>
+
+  <!-- Application Logic JS -->
+  <script>
+    const DOC_KEYS = {
+      cp: '관리계획서',
+      is: '검사표준서',
+      eq: '설비일상점검표',
+      sc: '스크류 점검일지',
+      wc: '작업조건기록지',
+      pf: 'PFMEA'
+    };
+
+    const docData = {};
+    let analysisResults = [];
+    let currentLang = 'kor';
+
+    const i18n = {
+      kor: {
+        title: 'QMS 문서 정합성 검사 시스템',
+        subtitle: '관리계획서 기준 하위 문서 정합성 자동 검사 시스템',
+        reset: '초기화',
+        guideTitle: 'QMS 문서 정합성 검사 가이드',
+        guideRule1: '<b>상위 기준 문서</b>: [관리계획서] 파일을 선택하여 업로드하세요.',
+        guideRule2: '<b>검사 대상 5종 문서</b>: 검사표준서, 설비일상점검표, 스크류 점검일지, 작업조건기록지, PFMEA',
+        step1Title: '문서 파일 업로드 (총 6종)',
+        step1Subtitle: '문서별 지원 확장자는 각 업로드 칸 아래 안내를 확인하세요.',
+        extHintCp: '※ 지원 확장자: .xlsx, .xls, .csv, .pdf (사진은 인식 정확도가 떨어져 지원하지 않습니다)',
+        extHintTarget: '지원 확장자: .xlsx, .xls, .csv, .pdf (엑셀/PDF만 가능, 사진은 인식률이 낮아 지원하지 않습니다)',
+        cardMasterBadge: '상위 기준 문서',
+        cardCpTitle: '관리계획서 (Control Plan) <span class="text-red-400 font-bold ml-1">(필수)</span>',
+        cardCpDrop: '관리계획서 파일 선택 (클릭 또는 드래그앤드롭)',
+        cardCpSheetLbl: '적용 시트 (최신 시트 자동선택):',
+        cardIsTitle: '검사표준서 <span class="text-emerald-400 font-bold ml-1">(선택)</span>',
+        cardEqTitle: '설비일상점검표 <span class="text-red-400 font-bold ml-1">(필수)</span>',
+        cardEqSub: '(설비 일일 점검일지)',
+        cardScTitle: '스크류 점검일지 <span class="text-red-400 font-bold ml-1">(필수)</span>',
+        cardScSub: '(스크류 점검일지)',
+        cardWcTitle: '작업조건기록지 <span class="text-red-400 font-bold ml-1">(필수)</span>',
+        cardWcSub: '(셋업 & 일일 성형 조건 기록지)',
+        cardPfTitle: 'PFMEA <span class="text-emerald-400 font-bold ml-1">(선택)</span>',
+        cardPfSub: '(공정 FMEA 문서)',
+        btnSelectFile: '파일 선택',
+        statusNotUploaded: '미업로드',
+        statusUploaded: '업로드 완료',
+        btnRunAnalysis: '정합성 검사 시작하기',
+        step2Title: '정합성 검사 결과 대시보드',
+        btnExport: '정합성 검사 결과 다운로드',
+        lblGrandTotal: '총 검사 수',
+        lblValidTotal: '검사 진행',
+        lblMatch: 'MATCH (일치)',
+        lblMismatch: 'MISMATCH',
+        lblUnitMismatch: 'MISMATCH (단위)',
+        lblMissing: 'MISSING',
+        lblReview: 'REVIEW',
+        lblSkipped: 'SKIPPED',
+        lblFilterDoc: '대상 문서:',
+        lblFilterStatus: '판정 상태:',
+        searchPlaceholder: '키워드 / 공정명 / 규격 검색...',
+        thVerdict: '판정',
+        thRawMethod: '관리기록방법 (원본 text)',
+        thTargetDoc: '대상 문서명',
+        thChosenKeyword: '채택 키워드',
+        thCpSpec: '관리계획서 규격 (하한/Nom/상한/단위)',
+        thTargetSpec: '대상문서 매칭키워드 & 규격',
+        thDetailNote: '분석 결과 사유',
+        badgeMatchSub: '(일치)',
+        badgeUnitMismatchSub: '(단위 불일치)',
+        badgeMismatchSub: '(불일치)',
+        badgeMissingSub: '(누락)',
+        badgeReviewSub: '(검토필요)',
+        badgeSkippedSub: '(검사패스)',
+        optDocAll: '전체 하위 문서 (5종)',
+        optDocIs: '검사표준서',
+        optDocEq: '설비일상점검표 (설비 일일 점검일지)',
+        optDocSc: '스크류 점검일지',
+        optDocWc: '작업조건기록지 (셋업 & 일일 성형 조건 기록지)',
+        optDocPf: 'PFMEA',
+        optStatusAll: '전체 상태',
+        optStatusMatch: 'MATCH (일치)',
+        optStatusMismatch: 'MISMATCH (불일치)',
+        optStatusUnitMismatch: 'MISMATCH (단위)',
+        optStatusMissing: 'MISSING (누락)',
+        optStatusReview: 'REVIEW (검토필요)',
+        optStatusSkipped: 'SKIPPED (검사패스)'
+      },
+      eng: {
+        title: 'QMS Document Consistency Checker',
+        subtitle: 'Automated Sub-document Consistency Audit System based on Control Plan',
+        reset: 'Reset',
+        guideTitle: 'QMS Consistency Audit Guide',
+        guideRule1: '<b>Master Document</b>: Select and upload [Control Plan] file.',
+        guideRule2: '<b>Target Documents (5 Types)</b>: Inspection Standard, Equipment Checklist, Screw Log, Work Condition Log, PFMEA',
+        step1Title: 'Upload Document Files (Total 6 Types)',
+        step1Subtitle: 'See the supported extensions listed under each upload box.',
+        extHintCp: '※ Supported: .xlsx, .xls, .csv, .pdf (Photos aren\'t supported — recognition accuracy is too low)',
+        extHintTarget: 'Supported: .xlsx, .xls, .csv, .pdf (Excel/PDF only — photos aren\'t supported due to low recognition accuracy)',
+        cardMasterBadge: 'Master Reference Doc',
+        cardCpTitle: 'Control Plan <span class="text-red-400 font-bold ml-1">(Required)</span>',
+        cardCpDrop: 'Select Control Plan File (Click or Drag & Drop)',
+        cardCpSheetLbl: 'Active Sheet (Auto-selects latest sheet):',
+        cardIsTitle: 'Inspection Standard <span class="text-emerald-400 font-bold ml-1">(Optional)</span>',
+        cardEqTitle: 'Equipment Checklist <span class="text-red-400 font-bold ml-1">(Required)</span>',
+        cardEqSub: '(Daily Equipment Checklist)',
+        cardScTitle: 'Screw Inspection Log <span class="text-red-400 font-bold ml-1">(Required)</span>',
+        cardScSub: '(Screw Maintenance Log)',
+        cardWcTitle: 'Work Condition Log <span class="text-red-400 font-bold ml-1">(Required)</span>',
+        cardWcSub: '(Setup & Molding Record Log)',
+        cardPfTitle: 'PFMEA <span class="text-emerald-400 font-bold ml-1">(Optional)</span>',
+        cardPfSub: '(Process FMEA Document)',
+        btnSelectFile: 'Select File',
+        statusNotUploaded: 'Not Uploaded',
+        statusUploaded: 'Uploaded',
+        btnRunAnalysis: 'Run Consistency Audit',
+        step2Title: 'Consistency Audit Results Dashboard',
+        btnExport: 'Download Audit Report',
+        lblGrandTotal: 'Total Items',
+        lblValidTotal: 'Audited Items',
+        lblMatch: 'MATCH (Pass)',
+        lblMismatch: 'MISMATCH',
+        lblUnitMismatch: 'MISMATCH (Unit)',
+        lblMissing: 'MISSING',
+        lblReview: 'REVIEW',
+        lblSkipped: 'SKIPPED',
+        lblFilterDoc: 'Target Doc:',
+        lblFilterStatus: 'Verdict:',
+        searchPlaceholder: 'Search keyword / spec / note...',
+        thVerdict: 'Verdict',
+        thRawMethod: 'Control Method (Raw Text)',
+        thTargetDoc: 'Target Document',
+        thChosenKeyword: 'Selected Keyword',
+        thCpSpec: 'Control Plan Spec (Min/Nom/Max/Unit)',
+        thTargetSpec: 'Target Keyword & Spec',
+        thDetailNote: 'Audit Result Note',
+        badgeMatchSub: '(Pass)',
+        badgeUnitMismatchSub: '(Unit Mismatch)',
+        badgeMismatchSub: '(Mismatch)',
+        badgeMissingSub: '(Missing)',
+        badgeReviewSub: '(Needs Review)',
+        badgeSkippedSub: '(Skipped)',
+        optDocAll: 'All Target Documents (5 Types)',
+        optDocIs: 'Inspection Standard',
+        optDocEq: 'Equipment Checklist (Daily Equipment Log)',
+        optDocSc: 'Screw Inspection Log',
+        optDocWc: 'Work Condition Log (Setup & Molding Record)',
+        optDocPf: 'PFMEA',
+        optStatusAll: 'All Verdict Statuses',
+        optStatusMatch: 'MATCH (Pass)',
+        optStatusMismatch: 'MISMATCH (Fail)',
+        optStatusUnitMismatch: 'MISMATCH (Unit Mismatch)',
+        optStatusMissing: 'MISSING (Missing)',
+        optStatusReview: 'REVIEW (Needs Review)',
+        optStatusSkipped: 'SKIPPED (Pass/Skip)'
+      }
+    };
+
+    // 정적 UI 라벨은 i18n 객체로 처리하지만, 토스트 메시지나 파일 배지처럼
+    // 조건에 따라 즉석에서 만들어지는 문구는 currentLang을 보고 바로 골라 쓴다.
+    // 키워드/규격 값 같은 "데이터"는 이 함수를 거치지 않고 그대로 유지한다.
+    function bi(kor, eng) {
+      return (currentLang === 'eng') ? eng : kor;
+    }
+
+    function translateTextToEng(text) {
+      if (!text || typeof text !== 'string') return text;
+      let s = text;
+
+      // 문장 전체를 바꾸는 규칙을 먼저 적용한다. 아래쪽의 단어 단위 치환("관리계획서"→
+      // "Control Plan" 등)이 먼저 실행되면 그 단어를 포함한 긴 문장 패턴을 더 이상
+      // 찾을 수 없게 되므로, 반드시 구체적/긴 패턴이 일반적/짧은 패턴보다 먼저 와야 한다.
+
+      // 관리계획서와 대상문서 항목의 키워드/규격 매칭 결과 사유 (verifySpecAndUnitMatch)
+      s = s.replace(/⚠️ \[단위 불일치\] 키워드는 일치했으나 단위가 다릅니다\. \(관리계획서: '(.*?)' vs 대상문서: '(.*?)'\)/g,
+        "⚠️ [Unit Mismatch] Keyword matches but the unit differs. (Control Plan: '$1' vs Target Doc: '$2')")
+        .replace(/❌ \[규격 불일치\] 키워드는 일치했으나 규격이 다릅니다\. 관리계획서 \[(.*?)\] vs 대상문서 \[(.*?)\]/g,
+          'Keyword matches but the spec differs. Control Plan [$1] vs Target Doc [$2]')
+        .replace(/키워드 및 규격\/단위 100% 일치 \(Pass\)/g, 'Keyword and spec/unit match 100% (Pass)')
+        .replace(/미기재/g, 'not specified');
+
+      // REVIEW / MISSING 사유 문구 (runAnalysis 1~5단계)
+      s = s.replace(/🔍 \[REVIEW - 유사도 (\d+)%\] 검사표준서 제품특성 '(.*?)' Exact Match 없음\. 가장 유사한 후보 발견: '(.*?)'\./g,
+        "🔍 [REVIEW - $1% Similarity] No Exact Match for Inspection Standard Product Feature '$2'. Most similar candidate found: '$3'.")
+        .replace(/❌ \[MISSING\] 검사표준서 제품특성 '(.*?)' 일치 항목 없음\./g,
+          "❌ [MISSING] No matching item for Inspection Standard Product Feature '$1'.")
+        .replace(/🔍 \[REVIEW - 유사도 (\d+)%\] 공정특성 Exact Match 없음\. 가장 유사한 후보 발견: '(.*?)'\. 작업자 직접 동일 여부 확인 필요\./g,
+          "🔍 [REVIEW - $1% Similarity] No Exact Match for Process Feature. Most similar candidate found: '$2'. Operator manual verification required.")
+        .replace(/🔍 \[REVIEW - 유사도 (\d+)%\] 작업요소 Exact Match 없음\. 가장 유사한 후보 발견: '(.*?)'\. 작업자 직접 동일 여부 확인 필요\./g,
+          "🔍 [REVIEW - $1% Similarity] No Exact Match for Work Element. Most similar candidate found: '$2'. Operator manual verification required.")
+        // "100%"가 붙는 경우/안 붙는 경우 둘 다 커버 (실제 생성 문구엔 100%가 없음).
+        // 뒤에서 "유사도"→"Similarity" 단어 단위 치환이 먼저 일어나면 이 패턴을 못 찾으므로
+        // 반드시 그 전에 처리한다.
+        .replace(/공정특성\/작업요소( 100%)? Exact Match 없음 및 최고 유사도 70% 미만/g, 'No Exact Match for Process Feature/Work Element & max similarity < 70%')
+        .replace(/관리표준\/기록방법 \[(.*?)\] 이\(가\) 4대 검사 대상 문서에 해당하지 않아 검사 패스\(SKIPPED\) 처리/g,
+          'Control method [$1] is not one of the 4 target document types, skipped (SKIPPED).')
+        .replace(/지정 문서 \[(.*?)\] \(관리표준: "(.*?)"\) 파일이 업로드되지 않아 검사 패스/g, 'Target doc [$1] (control method: "$2") file is not uploaded, skipped.');
+
+      // 짧은 단어/구 단위 치환은 위의 긴 문장 패턴을 다 처리한 "다음"에 실행한다.
+      s = s.replace(/검사표준서/g, 'Inspection Standard')
+        .replace(/설비일상점검표/g, 'Equipment Checklist')
+        .replace(/스크류 점검일지/g, 'Screw Inspection Log')
+        .replace(/작업조건기록지/g, 'Work Condition Log')
+        .replace(/관리계획서/g, 'Control Plan')
+        .replace(/대상문서/g, 'target document')
+        .replace(/비대상 문서/g, 'Non-target Document');
+
+      s = s.replace(/제품특성 Exact Match/g, 'Product Feature Exact Match')
+        .replace(/공정특성명 \(100% Exact Match\)/g, 'Process Feature (100% Exact Match)')
+        .replace(/작업요소명 \(100% Exact Match\)/g, 'Work Element (100% Exact Match)')
+        .replace(/공정특성명/g, 'Process Feature')
+        .replace(/작업요소명/g, 'Work Element')
+        .replace(/제품특성명/g, 'Product Feature')
+        .replace(/제품특성 유사도/g, 'Product Feature Similarity')
+        .replace(/공정특성 유사도/g, 'Process Feature Similarity')
+        .replace(/작업요소 유사도/g, 'Work Element Similarity')
+        .replace(/유사도/g, 'Similarity')
+        .replace(/\(검토필요\)/g, '(Needs Review)')
+        .replace(/제품특성 미존재/g, 'Product Feature Missing')
+        .replace(/Exact Match 및 유사도 기준 미달/g, 'No Exact Match & Low Similarity')
+        .replace(/비대상 \(SKIP\)/g, 'Non-target (SKIP)')
+        .replace(/미검사/g, 'Uninspected');
+
+      s = s.replace(/3점 규격 & 단위 완벽 일치/g, '3-point spec & unit match perfectly.')
+        .replace(/수치 범위는 일치하나 단위 불일치/g, 'spec range matches but unit mismatches')
+        .replace(/키워드는 100% 일치하나 규격 범위\/표기 검토 필요/g, 'keyword matches 100% but spec range/notation needs review')
+        .replace(/키워드는 100% 일치하나 규격 수치 범위 불일치/g, 'keyword matches 100% but spec values mismatch')
+        .replace(/Exact Match 100% 없음/g, 'No 100% Exact Match')
+        .replace(/가장 유사한 후보 발견/g, 'most similar candidate found')
+        .replace(/작업자 직접 동일 여부 확인 필요/g, 'operator manual verification required')
+        // "100%"가 붙는 경우/안 붙는 경우 둘 다 커버 (실제 생성 문구엔 100%가 없음)
+        .replace(/공정특성\/작업요소( 100%)? Exact Match 없음 및 최고 유사도 70% 미만/g, 'No Exact Match for Process Feature/Work Element & max similarity < 70%')
+        .replace(/최고 유사 후보/g, 'best candidate')
+        .replace(/일치 항목 없음/g, 'no matching item')
+        .replace(/키워드는 일치했으나 규격이 다릅니다/g, 'Keyword matches but the spec differs')
+        .replace(/검사구분 불일치/g, 'Inspection Class Mismatch')
+        .replace(/Nominal 불일치/g, 'Nominal Spec Mismatch')
+        .replace(/평가\/측정방법 불일치/g, 'Eval/Measurement Method Mismatch')
+        .replace(/크기\(n\) 불일치/g, 'Sample Size (n) Mismatch')
+        .replace(/검사주기 불일치/g, 'Inspection Frequency Mismatch');
+
+      return s;
+    }
+
+    function setLanguage(lang) {
+      currentLang = lang;
+      const t = i18n[lang] || i18n.kor;
+
+      const btnKor = document.getElementById('lang-btn-kor');
+      const btnEng = document.getElementById('lang-btn-eng');
+      if (lang === 'kor') {
+        btnKor.className = 'px-2.5 py-1 rounded-lg transition-all duration-200 bg-blue-600 text-white shadow-sm cursor-pointer';
+        btnEng.className = 'px-2.5 py-1 rounded-lg transition-all duration-200 text-slate-400 hover:text-white cursor-pointer';
+      } else {
+        btnKor.className = 'px-2.5 py-1 rounded-lg transition-all duration-200 text-slate-400 hover:text-white cursor-pointer';
+        btnEng.className = 'px-2.5 py-1 rounded-lg transition-all duration-200 bg-blue-600 text-white shadow-sm cursor-pointer';
+      }
+
+      document.getElementById('txt-title').innerText = t.title;
+      document.getElementById('txt-subtitle').innerText = t.subtitle;
+      document.getElementById('txt-reset').innerText = t.reset;
+      document.getElementById('txt-guide-title').innerText = t.guideTitle;
+      document.getElementById('txt-guide-rule1').innerHTML = t.guideRule1;
+      document.getElementById('txt-guide-rule2').innerHTML = t.guideRule2;
+
+      document.getElementById('txt-step1-title').innerText = t.step1Title;
+      document.getElementById('txt-step1-subtitle').innerText = t.step1Subtitle;
+
+      const extHintCpEl = document.getElementById('ext-hint-cp');
+      if (extHintCpEl) extHintCpEl.innerText = t.extHintCp;
+      ['is', 'eq', 'sc', 'wc', 'pf'].forEach(key => {
+        const el = document.getElementById(`ext-hint-${key}`);
+        if (el) el.innerText = t.extHintTarget;
+      });
+
+      document.getElementById('card-master-badge').innerText = t.cardMasterBadge;
+      document.getElementById('card-title-cp').innerHTML = t.cardCpTitle;
+      document.getElementById('card-cp-sheet-lbl').innerText = t.cardCpSheetLbl;
+
+      document.getElementById('card-title-is').innerHTML = t.cardIsTitle;
+      document.getElementById('card-title-eq').innerHTML = t.cardEqTitle;
+      document.getElementById('card-sub-eq').innerText = t.cardEqSub;
+      document.getElementById('card-title-sc').innerHTML = t.cardScTitle;
+      document.getElementById('card-sub-sc').innerText = t.cardScSub;
+      document.getElementById('card-title-wc').innerHTML = t.cardWcTitle;
+      document.getElementById('card-sub-wc').innerText = t.cardWcSub;
+      document.getElementById('card-title-pf').innerHTML = t.cardPfTitle;
+      document.getElementById('card-sub-pf').innerText = t.cardPfSub;
+
+      ['cp', 'is', 'eq', 'sc', 'wc', 'pf'].forEach(key => {
+        const label = document.getElementById(`label-${key}`);
+        if (label && (!docData[key] || !docData[key].fileName)) {
+          label.innerText = key === 'cp' ? t.cardCpDrop : t.btnSelectFile;
+        }
+        const status = document.getElementById(`status-${key}`);
+        if (status && (!docData[key] || !docData[key].fileName)) {
+          status.innerText = t.statusNotUploaded;
+        } else if (status) {
+          status.innerText = t.statusUploaded;
+        }
+      });
+
+      document.getElementById('txt-run-analysis').innerText = t.btnRunAnalysis;
+
+      document.getElementById('txt-step2-title').innerText = t.step2Title;
+      document.getElementById('txt-export-btn').innerText = t.btnExport;
+
+      document.getElementById('metric-lbl-grand-total').innerText = t.lblGrandTotal;
+      document.getElementById('metric-lbl-valid-total').innerText = t.lblValidTotal;
+      document.getElementById('metric-lbl-match').innerText = t.lblMatch;
+      document.getElementById('metric-lbl-mismatch').innerText = t.lblMismatch;
+      document.getElementById('metric-lbl-unit-mismatch').innerText = t.lblUnitMismatch;
+      document.getElementById('metric-lbl-missing').innerText = t.lblMissing;
+      document.getElementById('metric-lbl-review').innerText = t.lblReview;
+      document.getElementById('metric-lbl-skipped').innerText = t.lblSkipped;
+
+      document.getElementById('txt-filter-doc-label').innerText = t.lblFilterDoc;
+      document.getElementById('txt-filter-status-label').innerText = t.lblFilterStatus;
+      document.getElementById('search-keyword').placeholder = t.searchPlaceholder;
+
+      const optDoc = document.getElementById('filter-doc').options;
+      if (optDoc && optDoc.length >= 6) {
+        optDoc[0].text = t.optDocAll;
+        optDoc[1].text = t.optDocIs;
+        optDoc[2].text = t.optDocEq;
+        optDoc[3].text = t.optDocSc;
+        optDoc[4].text = t.optDocWc;
+        optDoc[5].text = t.optDocPf;
+      }
+
+      const optStatus = document.getElementById('filter-status').options;
+      if (optStatus && optStatus.length >= 7) {
+        optStatus[0].text = t.optStatusAll;
+        optStatus[1].text = t.optStatusMatch;
+        optStatus[2].text = t.optStatusMismatch;
+        optStatus[3].text = t.optStatusUnitMismatch;
+        optStatus[4].text = t.optStatusMissing;
+        optStatus[5].text = t.optStatusReview;
+        optStatus[6].text = t.optStatusSkipped;
+      }
+
+      document.getElementById('th-verdict').innerText = t.thVerdict;
+      document.getElementById('th-raw-method').innerText = t.thRawMethod;
+      document.getElementById('th-target-doc').innerText = t.thTargetDoc;
+      document.getElementById('th-chosen-keyword').innerText = t.thChosenKeyword;
+      document.getElementById('th-cp-spec').innerText = t.thCpSpec;
+      document.getElementById('th-target-spec').innerText = t.thTargetSpec;
+      document.getElementById('th-detail-note').innerText = t.thDetailNote;
+
+      if (analysisResults.length > 0) {
+        applyFilters();
+      }
+    }
+
+    // Initialize Lucide icons
+    lucide.createIcons();
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+
+      const styleByType = {
+        success: 'bg-emerald-950/90 text-emerald-300 border-emerald-800',
+        warning: 'bg-amber-950/90 text-amber-300 border-amber-800',
+        error: 'bg-rose-950/90 text-rose-300 border-rose-800'
+      };
+      const iconByType = {
+        success: 'check-circle-2',
+        warning: 'alert-triangle',
+        error: 'alert-triangle'
+      };
+
+      const toast = document.createElement('div');
+      toast.className = `px-4 py-3 rounded-xl text-xs font-medium flex items-center space-x-2 shadow-2xl transition-all duration-300 pointer-events-auto border transform translate-y-2 opacity-0 ${styleByType[type] || styleByType.error}`;
+      toast.innerHTML = `<i data-lucide="${iconByType[type] || 'alert-triangle'}" class="w-4 h-4"></i><span>${message}</span>`;
+
+      container.appendChild(toast);
+      lucide.createIcons();
+
+      setTimeout(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      }, 50);
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 4000);
+    }
+
+    function normalizeTargetDoc(methodStr) {
+      if (!methodStr || typeof methodStr !== 'string') return null;
+      const clean = normalizeText(methodStr).replace(/\s+/g, '');
+      if (!clean || clean === '-' || clean === '--') return null;
+
+      if (clean.includes('설비일일점검일지') || clean.includes('설비일상점검표') || clean.includes('설비일일점검') || clean.includes('설비점검')) {
+        return '설비일상점검표';
+      }
+
+      if (clean.includes('셋업&일일성형조건기록지') || clean.includes('셋업') || clean.includes('성형조건') || clean.includes('작업조건기록지') || clean.includes('조건기록지')) {
+        return '작업조건기록지';
+      }
+
+      if (clean.includes('스크류점검일지작성') || clean.includes('스크류점검일지') || clean.includes('스크류점검') || clean.includes('스크류')) {
+        return '스크류 점검일지';
+      }
+
+      if (clean.includes('air에측정data입력') || clean.includes('검사표준서') || clean.includes('검사표준') || clean.includes('air') || clean.includes('측정data')) {
+        return '검사표준서';
+      }
+
+      return null;
+    }
+
+    function isDashOrEmpty(val) {
+      if (!val) return true;
+      const s = String(val).trim();
+      return !s || s === '-' || s === '--' || s === 'ㅡ' || s === '~' || s === 'N/A' || s === '없음';
+    }
+
+    ['cp', 'is', 'eq', 'sc', 'wc', 'pf'].forEach(key => {
+      const dropzone = document.getElementById(`dropzone-${key}`);
+      if (!dropzone) return;
+
+      ['dragenter', 'dragover'].forEach(eventName => {
+        dropzone.addEventListener(eventName, (e) => {
+          e.preventDefault();
+          dropzone.classList.add('dropzone-active');
+        }, false);
+      });
+
+      ['dragleave', 'drop'].forEach(eventName => {
+        dropzone.addEventListener(eventName, (e) => {
+          e.preventDefault();
+          dropzone.classList.remove('dropzone-active');
+        }, false);
+      });
+
+      dropzone.addEventListener('drop', (e) => {
+        const dt = e.dataTransfer;
+        const files = dt.files;
+        if (files.length > 0) {
+          document.getElementById(`file-${key}`).files = files;
+          handleFileUpload(key, { target: { files: files } });
+        }
+      });
+    });
+
+    async function handleFileUpload(key, event) {
+      try {
+        const inputFiles = event.target.files;
+        if (!inputFiles || inputFiles.length === 0) return;
+
+        if (!docData[key]) docData[key] = { filesList: [] };
+        if (!docData[key].filesList) docData[key].filesList = [];
+
+        // 슬롯당 파일 1개만 허용. 이미 파일이 있으면 새 업로드를 막고,
+        // 기존 파일을 먼저 삭제(✕ 버튼)하도록 안내한다.
+        if (docData[key].filesList.length > 0) {
+          showToast(bi(
+            '⚠️ 이미 파일이 업로드되어 있습니다. 추가 업로드는 불가하며, 먼저 기존 파일을 삭제(✕)한 뒤 다시 업로드해주세요.',
+            '⚠️ A file is already uploaded here. Additional uploads are not allowed — please remove (✕) the existing file first, then upload again.'
+          ), 'error');
+          event.target.value = '';
+          return;
+        }
+
+        // 드래그앤드롭 등으로 여러 파일이 한 번에 들어와도 첫 번째 파일만 사용한다.
+        const filesArray = Array.from(inputFiles).slice(0, 1);
+        if (inputFiles.length > 1) {
+          showToast(bi(
+            '⚠️ 이 문서는 파일 1개만 업로드할 수 있어, 첫 번째 파일만 사용됩니다.',
+            '⚠️ Only one file is allowed for this document — only the first selected file will be used.'
+          ), 'warning');
+        }
+
+        for (const file of filesArray) {
+          const ext = file.name.split('.').pop().toLowerCase();
+          const isImage = ['jpg', 'jpeg', 'png', 'bmp', 'webp'].includes(ext);
+          const isPdf = ext === 'pdf';
+
+          // 사진(OCR) 인식률이 전체적으로 너무 낮아, 모든 문서에 대해
+          // 엑셀/PDF만 허용하고 사진 업로드는 막는다.
+          // PDF는 표 인식(pdfplumber, 컬럼 경계 고정) 로직이 갖춰져 있어 계속 허용한다.
+          // 드래그앤드롭은 input의 accept 속성을 우회할 수 있어 여기서도 한 번 더 막는다.
+          if (isImage) {
+            showToast(bi(
+              `⚠️ 사진 파일은 인식률이 낮아 지원하지 않습니다. 엑셀(.xlsx/.xls/.csv) 또는 PDF 파일로 업로드해주세요.`,
+              `⚠️ Photo uploads aren't supported — recognition accuracy is too low. Please upload an Excel (.xlsx/.xls/.csv) or PDF file instead.`
+            ), 'error');
+            continue;
+          }
+
+          let uploadFile = file;
+
+          const fileObj = {
+            id: 'f_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+            fileName: file.name,
+            fileType: isImage ? 'image' : (isPdf ? 'pdf' : 'excel'),
+            file: uploadFile,
+            workbook: null,
+            activeSheet: isImage ? 'Image/OCR' : (isPdf ? 'PDF Document' : ''),
+            apiResult: null,
+            apiError: null,
+            isAnalyzing: isImage || isPdf
+          };
+
+          docData[key].filesList.push(fileObj);
+          updateDocUI(key);
+
+          if (isImage || isPdf) {
+            const formData = new FormData();
+            formData.append('file', uploadFile, file.name);
+            formData.append('doc_key', key);
+
+            fetch('http://127.0.0.1:8000/api/upload', {
+              method: 'POST',
+              body: formData
+            })
+              .then(async res => {
+                if (!res.ok) {
+                  let detail = `HTTP ${res.status}`;
+                  try {
+                    const errBody = await res.json();
+                    if (errBody && errBody.detail) detail = errBody.detail;
+                  } catch (_) { /* 응답 본문이 JSON이 아닌 경우 무시 */ }
+                  throw new Error(detail);
+                }
+                return res.json();
+              })
+              .then(data => {
+                fileObj.apiResult = data;
+                console.log(`[파싱 성공] ${file.name}:`, data);
+                const hasUsableData = data && (
+                  (Array.isArray(data.items) && data.items.length > 0) ||
+                  (Array.isArray(data.raw_rows) && data.raw_rows.length > 0)
+                );
+                if (data && data.warning && !hasUsableData) {
+                  // 데이터를 아예 못 뽑은 경우(예: OCR 엔진 미로드) → 실패로 표시
+                  fileObj.apiError = data.warning;
+                  showToast(`⚠️ ${file.name}: ${data.warning}`, 'error');
+                } else if (data && data.warning && hasUsableData) {
+                  // 데이터는 있지만 일부 페이지 보정 등 확인이 필요한 경우 → 주의 표시만(실패 아님)
+                  fileObj.apiWarning = data.warning;
+                  showToast(`⚠️ ${file.name}: ${data.warning}`, 'warning');
+                } else if (data && Array.isArray(data.items) && data.items.length === 0 && !hasUsableData) {
+                  fileObj.apiError = bi('텍스트를 인식하지 못했습니다 (결과 0건)', 'No text recognized (0 results)');
+                  showToast(bi(
+                    `⚠️ ${file.name}에서 인식된 항목이 없습니다. 화질/해상도를 확인해주세요.`,
+                    `⚠️ No items recognized in ${file.name}. Please check the image quality/resolution.`
+                  ), 'error');
+                }
+              })
+              .catch(err => {
+                console.error('API호출 에러:', err);
+                fileObj.apiError = err.message || bi('백엔드 서버에 연결할 수 없습니다.', 'Could not connect to the backend server.');
+                showToast(bi(
+                  `❌ ${file.name} 분석 실패: ${fileObj.apiError} (백엔드 서버(127.0.0.1:8000)가 실행 중인지 확인해주세요)`,
+                  `❌ Failed to analyze ${file.name}: ${fileObj.apiError} (please check that the backend server at 127.0.0.1:8000 is running)`
+                ), 'error');
+              })
+              .finally(() => {
+                fileObj.isAnalyzing = false;
+                updateDocUI(key);
+              });
+          } else {
+            const reader = new FileReader();
+            reader.onload = function (e) {
+              try {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, { type: 'array', cellDates: true, cellFormulas: false });
+                fileObj.workbook = workbook;
+                fileObj.activeSheet = detectLatestSheet(workbook);
+              } catch (err) {
+                alert(`엑셀 파싱 오류: ` + err.message);
+              } finally {
+                fileObj.isAnalyzing = false;
+                updateDocUI(key);
+              }
+            };
+            reader.readAsArrayBuffer(file);
+          }
+        }
+
+        const fileInput = document.getElementById(`file-${key}`);
+        if (fileInput) fileInput.value = '';
+      } catch (err) {
+        console.error('handleFileUpload 예외 발생:', err);
+      }
+    }
+
+    let dragSourceKey = null;
+    let dragSourceIndex = null;
+
+    function onFileDragStart(event, key, index) {
+      dragSourceKey = key;
+      dragSourceIndex = index;
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', String(index));
+      event.currentTarget.classList.add('opacity-40', 'border-blue-500');
+    }
+
+    function onFileDragOver(event, key, index) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      if (dragSourceKey === key && dragSourceIndex !== index) {
+        event.currentTarget.classList.add('border-blue-500', 'bg-blue-950/80');
+      }
+    }
+
+    function onFileDragLeave(event) {
+      event.currentTarget.classList.remove('border-blue-500', 'bg-blue-950/80');
+    }
+
+    function onFileDrop(event, key, targetIndex) {
+      event.preventDefault();
+      event.currentTarget.classList.remove('border-blue-500', 'bg-blue-950/80');
+      if (dragSourceKey === key && dragSourceIndex !== null && dragSourceIndex !== targetIndex) {
+        moveFileInList(key, dragSourceIndex, targetIndex);
+      }
+      dragSourceKey = null;
+      dragSourceIndex = null;
+    }
+
+    function onFileDragEnd(event) {
+      event.currentTarget.classList.remove('opacity-40', 'border-blue-500');
+      dragSourceKey = null;
+      dragSourceIndex = null;
+    }
+
+    function moveFileInList(key, fromIndex, toIndex) {
+      if (!docData[key] || !docData[key].filesList) return;
+      const list = docData[key].filesList;
+      if (fromIndex < 0 || fromIndex >= list.length || toIndex < 0 || toIndex >= list.length) return;
+
+      const [movedItem] = list.splice(fromIndex, 1);
+      list.splice(toIndex, 0, movedItem);
+      updateDocUI(key);
+    }
+
+    function moveFileUp(key, index) {
+      if (index > 0) {
+        moveFileInList(key, index, index - 1);
+      }
+    }
+
+    function moveFileDown(key, index) {
+      if (docData[key] && docData[key].filesList && index < docData[key].filesList.length - 1) {
+        moveFileInList(key, index, index + 1);
+      }
+    }
+
+    function removeFile(key, index) {
+      if (docData[key] && docData[key].filesList && docData[key].filesList[index] !== undefined) {
+        docData[key].filesList.splice(index, 1);
+        updateDocUI(key);
+      }
+    }
+
+    function clearFiles(key) {
+      if (docData[key]) {
+        docData[key].filesList = [];
+        updateDocUI(key);
+      }
+    }
+
+    function detectLatestSheet(workbook) {
+      const sheetNames = workbook.SheetNames;
+      if (!sheetNames || sheetNames.length === 0) return '';
+      if (sheetNames.length === 1) return sheetNames[0];
+
+      let bestSheet = sheetNames[0];
+      let maxScore = -1;
+
+      const dateRegex = /(20\d{2})[-._]?(0[1-9]|1[0-2])?[-._]?(0[1-9]|[12]\d|3[01])?/;
+      const verRegex = /v(\d+(\.\d+)?)|rev(\d+)|개정(\d+)|최신|최종/i;
+
+      sheetNames.forEach((name, idx) => {
+        let score = idx * 10;
+
+        if (/최신|최종|final/i.test(name)) score += 1000;
+        if (/개정/i.test(name)) score += 500;
+
+        const dateMatch = name.match(dateRegex);
+        if (dateMatch) {
+          const dateStr = dateMatch[0].replace(/[-._]/g, '');
+          score += parseInt(dateStr.padEnd(8, '0'), 10) / 10000;
+        }
+
+        if (verRegex.test(name)) score += 200;
+        if (/이력|history|cover|표지/i.test(name)) score -= 2000;
+
+        if (score > maxScore) {
+          maxScore = score;
+          bestSheet = name;
+        }
+      });
+
+      return bestSheet;
+    }
+
+    function updateDocUI(key) {
+      const statusEl = document.getElementById(`status-${key}`);
+      const labelEl = document.getElementById(`label-${key}`);
+      const listEl = document.getElementById(`file-list-${key}`);
+      const wrapper = document.getElementById(`sheet-select-wrapper-${key}`);
+      const select = document.getElementById(`sheet-select-${key}`);
+
+      const filesList = (docData[key] && docData[key].filesList) ? docData[key].filesList : [];
+      const count = filesList.length;
+
+      if (statusEl) {
+        if (count === 0) {
+          statusEl.innerText = '미업로드';
+          statusEl.className = 'text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700';
+        } else {
+          statusEl.innerText = count === 1 ? '업로드 완료 (1개 파일)' : `업로드 완료 (${count}개 파일 순서대로 합산)`;
+          statusEl.className = 'text-xs px-2.5 py-1 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 font-semibold';
+        }
+      }
+
+      if (labelEl) {
+        if (count === 0) {
+          labelEl.innerText = key === 'cp' ? '관리계획서 파일 선택 (클릭 또는 드래그앤드롭)' : '파일 선택 (순서대로 여러 장 추가 가능)';
+        } else {
+          labelEl.innerText = `+ 추가 파일 업로드 (현재 ${count}개 파일 등록됨)`;
+        }
+      }
+
+      if (listEl) {
+        if (count === 0) {
+          listEl.classList.add('hidden');
+          listEl.innerHTML = '';
+        } else {
+          listEl.classList.remove('hidden');
+          listEl.innerHTML = `
+            <div class="bg-slate-900/90 border border-slate-700/70 rounded-lg p-2 space-y-1.5 text-xs text-slate-300 shadow-inner">
+              <div class="flex items-center justify-between text-[11px] font-semibold text-slate-400 pb-1 border-b border-slate-800">
+                <span class="flex items-center space-x-1">
+                  <i data-lucide="layers" class="w-3.5 h-3.5 text-blue-400"></i>
+                  <span>등록 순서 (${count}개 파일 - 드래그/▲▼ 순서변경 가능)</span>
+                </span>
+                <button type="button" onclick="clearFiles('${key}')" class="text-red-400 hover:text-red-300 text-[10px] underline cursor-pointer">전체 삭제</button>
+              </div>
+              <div class="space-y-1 max-h-44 overflow-y-auto custom-scrollbar">
+                ${filesList.map((f, idx) => `
+                  <div draggable="true"
+                       ondragstart="onFileDragStart(event, '${key}', ${idx})"
+                       ondragover="onFileDragOver(event, '${key}', ${idx})"
+                       ondragleave="onFileDragLeave(event)"
+                       ondrop="onFileDrop(event, '${key}', ${idx})"
+                       ondragend="onFileDragEnd(event)"
+                       class="flex items-center justify-between py-1.5 px-2 rounded bg-slate-800/80 border border-slate-700/50 text-slate-200 transition-all cursor-grab active:cursor-grabbing hover:border-blue-500/50 hover:bg-slate-800">
+                    <div class="flex items-center space-x-2 truncate min-w-0 flex-1">
+                      <i data-lucide="grip-vertical" class="w-3.5 h-3.5 text-slate-500 shrink-0"></i>
+                      <span class="w-4 h-4 rounded-full bg-blue-600/60 text-blue-200 font-bold text-[10px] flex items-center justify-center shrink-0">${idx + 1}</span>
+                      <span class="truncate font-medium text-[11px]">${f.fileName}</span>
+                      <span class="text-[9px] px-1.5 py-0.5 rounded bg-slate-700/80 text-slate-300 shrink-0 uppercase font-mono border border-slate-600/40">${f.fileType}</span>
+                      ${f.isAnalyzing ? `<span class="text-[9px] px-1.5 py-0.5 rounded bg-blue-950 text-blue-300 shrink-0 border border-blue-800 animate-pulse">${bi('분석중', 'Analyzing')}</span>` : ''}
+                      ${(!f.isAnalyzing && f.apiError) ? `<span class="text-[9px] px-1.5 py-0.5 rounded bg-red-950 text-red-300 shrink-0 border border-red-800" title="${f.apiError}">⚠ ${bi('인식실패', 'Recognition Failed')}</span>` : ''}
+                      ${(!f.isAnalyzing && !f.apiError && f.apiWarning) ? `<span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 shrink-0 border border-amber-800" title="${f.apiWarning}">⚠ ${bi('확인필요', 'Needs Review')}</span>` : ''}
+                      ${(!f.isAnalyzing && f.apiResult && !f.apiError) ? `<span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 shrink-0 border border-emerald-800">✓ ${f.apiResult.items ? f.apiResult.items.length : 0}${bi('건', ' items')}${(f.apiResult.raw_rows && f.apiResult.raw_rows.length > 0) ? bi(' (표 인식)', ' (table detected)') : ''}</span>` : ''}
+                    </div>
+                    <div class="flex items-center space-x-1 shrink-0 ml-1">
+                      <button type="button" onclick="moveFileUp('${key}', ${idx})" ${idx === 0 ? 'disabled' : ''} class="text-slate-400 hover:text-blue-300 disabled:opacity-20 text-[10px] px-1 cursor-pointer" title="위로 이동">▲</button>
+                      <button type="button" onclick="moveFileDown('${key}', ${idx})" ${idx === count - 1 ? 'disabled' : ''} class="text-slate-400 hover:text-blue-300 disabled:opacity-20 text-[10px] px-1 cursor-pointer" title="아래로 이동">▼</button>
+                      <button type="button" onclick="removeFile('${key}', ${idx})" class="text-slate-400 hover:text-red-400 text-xs px-1 font-bold ml-1 cursor-pointer" title="파일 삭제">✕</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `;
+          if (window.lucide) {
+            lucide.createIcons();
+          }
+        }
+      }
+
+      const lastExcel = [...filesList].reverse().find(f => f.fileType === 'excel' && f.workbook);
+      if (wrapper && select) {
+        if (lastExcel && lastExcel.workbook && lastExcel.workbook.SheetNames && lastExcel.workbook.SheetNames.length > 1) {
+          wrapper.classList.remove('hidden');
+          select.innerHTML = lastExcel.workbook.SheetNames.map(s =>
+            `<option value="${s}" ${s === lastExcel.activeSheet ? 'selected' : ''}>${s} ${s === lastExcel.activeSheet ? '(자동선택: 최신)' : ''}</option>`
+          ).join('');
+        } else {
+          wrapper.classList.add('hidden');
+        }
+      }
+    }
+
+    function onSheetChange(key) {
+      const select = document.getElementById(`sheet-select-${key}`);
+      if (docData[key] && docData[key].filesList && select) {
+        const lastExcel = [...docData[key].filesList].reverse().find(f => f.fileType === 'excel');
+        if (lastExcel) {
+          lastExcel.activeSheet = select.value;
+        }
+      }
+    }
+
+    function sheetToMatrix(worksheet) {
+      const range = XLSX.utils.decode_range(worksheet['!ref'] || 'A1');
+      const matrix = [];
+
+      for (let R = range.s.r; R <= range.e.r; ++R) {
+        const row = [];
+        for (let C = range.s.c; C <= range.e.c; ++C) {
+          const cellAddress = XLSX.utils.encode_cell({ r: R, c: C });
+          const cell = worksheet[cellAddress];
+          row.push(cell ? String(cell.v).trim() : '');
+        }
+        matrix.push(row);
+      }
+
+      if (worksheet['!merges']) {
+        worksheet['!merges'].forEach(m => {
+          const topValue = matrix[m.s.r] ? matrix[m.s.r][m.s.c] : '';
+          if (topValue) {
+            for (let R = m.s.r; R <= m.e.r; ++R) {
+              for (let C = m.s.c; C <= m.e.c; ++C) {
+                if (matrix[R]) matrix[R][C] = topValue;
+              }
+            }
+          }
+        });
+      }
+
+      return matrix;
+    }
+
+    function cleanString(str) {
+      if (!str) return '';
+      let s = String(str).toLowerCase();
+
+      s = s.replace(/[~\-ㅡ–—]/g, '~');
+      s = s.replace(/[\s_(),./\\:;\[\]]/g, '');
+
+      s = s.replace(/스위치/g, '센서');
+      s = s.replace(/test/g, '점검');
+      s = s.replace(/시험/g, '점검');
+      s = s.replace(/검사/g, '점검');
+      s = s.replace(/temp/g, '온도');
+      s = s.replace(/press/g, '압력');
+      s = s.replace(/torque/g, '토크');
+      s = s.replace(/수축/g, '수링크');
+
+      return s;
+    }
+
+    function cleanUnit(unitStr) {
+      if (!unitStr) return '';
+      const original = String(unitStr).trim();
+      let u = original.toLowerCase();
+
+      if (/^°c$|^℃$|^degc$|^도c$|^도$/i.test(u) || u.includes('°c') || u.includes('℃')) {
+        return '℃';
+      }
+
+      if (/kgf?\/cm[2²]|kgf?\/㎠/i.test(u)) {
+        return 'kg/㎠';
+      }
+
+      if (/m[3³]\/h/i.test(u)) {
+        return 'm³/h';
+      }
+
+      if (u === 'bar') return 'bar';
+
+      if (/^sec$|^s$|^초$/i.test(u) || u.includes('sec')) {
+        return 'sec';
+      }
+
+      // 알려진 단위 패턴이 아니면(예: 'Etc', 'mm/s') 정규화하지 않고 원본 대소문자를
+      // 그대로 살린다. 단, '/'나 '.'은 mm/s, kgf.cm처럼 단위 자체의 의미있는
+      // 표기이므로 지우지 않고, 공백·괄호·쉼표 같은 장식성 문자만 제거한다.
+      return original.trim().replace(/[\s\-_(),\\]/g, '');
+    }
+
+    function stripUnitFromSpecStr(specStr) {
+      if (!specStr) return '';
+      let s = String(specStr);
+      s = s.replace(/kgf?\/cm[2²]/gi, '');
+      s = s.replace(/kgf?\/㎠/gi, '');
+      s = s.replace(/m[3³]\/h/gi, '');
+      s = s.replace(/mm[2²]/gi, '');
+      s = s.replace(/cm[2²]/gi, '');
+      s = s.replace(/m[2²]/gi, '');
+      s = s.replace(/kgf?\.cm/gi, '');
+      s = s.replace(/bar|℃|°c|%|m\/s|m³|m3|l\/min|rpm|sec|초/gi, '');
+      return s;
+    }
+
+    function parseIndexedKeyword(keyStr) {
+      if (!keyStr) return { baseKey: '', cpIndex: 1 };
+      const m = String(keyStr).trim().match(/^(.*?)\s*(\d+)$/);
+      if (m) {
+        return { baseKey: m[1].trim(), cpIndex: parseInt(m[2], 10) };
+      }
+      return { baseKey: String(keyStr).trim(), cpIndex: 1 };
+    }
+
+    function parseMultiLabelSpec(rawStr) {
+      if (!rawStr) return [];
+      const lines = String(rawStr).split(/[\r\n/]+/).map(s => s.trim()).filter(s => s.length > 0);
+      const results = [];
+
+      lines.forEach(line => {
+        const m = line.match(/^([a-zA-Z가-힣0-9가-힇\s]+)\s*[:=]\s*(.+)$/);
+        if (m) {
+          const label = m[1].trim();
+          const val = m[2].trim();
+          results.push({ label: label, value: val });
+        } else {
+          results.push({ label: '', value: line });
+        }
+      });
+
+      return results;
+    }
+
+    function formatCleanRangeSpec(rawLower, rawNominal, rawUpper) {
+      const numLower = Number(rawLower);
+      const numNominal = Number(rawNominal);
+      const numUpper = Number(rawUpper);
+
+      const hasNumLower = rawLower !== '' && !isDashOrEmpty(rawLower) && !isNaN(numLower);
+      const hasNumNominal = rawNominal !== '' && !isDashOrEmpty(rawNominal) && !isNaN(numNominal);
+      const hasNumUpper = rawUpper !== '' && !isDashOrEmpty(rawUpper) && !isNaN(numUpper);
+
+      if (hasNumLower && hasNumUpper) {
+        return `${rawLower} ~ ${rawUpper}`;
+      } else if (hasNumLower && hasNumNominal) {
+        return `${rawLower} ~ ${rawNominal}`;
+      } else if (hasNumNominal && hasNumUpper) {
+        return `${rawNominal} ~ ${rawUpper}`;
+      } else if (hasNumNominal) {
+        return rawNominal;
+      } else if (hasNumUpper) {
+        return rawUpper;
+      } else if (hasNumLower) {
+        return rawLower;
+      }
+      return rawNominal || rawLower || rawUpper || '-';
+    }
+
+    function formatCpSpecWithUnit(specStr, unitStr) {
+      if (!specStr || isDashOrEmpty(specStr)) return '-';
+      if (!unitStr || isDashOrEmpty(unitStr)) return specStr;
+      const cleanU = cleanUnit(unitStr);
+      if (cleanU && !specStr.toLowerCase().includes(cleanU.toLowerCase())) {
+        return `${specStr} ${cleanU}`;
+      }
+      return specStr;
+    }
+
+    function extractTargetSpecForIndex(targetSpec, cpIndex) {
+      if (!targetSpec) return targetSpec;
+      const idx = (cpIndex && cpIndex > 0) ? cpIndex : 1;
+
+      let specStr = String(targetSpec).trim();
+
+      let tolStr = '';
+      const tolMatch = specStr.match(/([±+-]{1,2}\s*\d+(\.\d+)?)/);
+      if (tolMatch) {
+        tolStr = tolMatch[1];
+        specStr = specStr.replace(tolMatch[0], '').trim();
+      }
+
+      let unitStr = '';
+      const unitRegex = /(kgf?\/cm[2²]|kgf?\/㎠|m[3³]\/h|mm\/s|l\/min|kgf?\.cm|bar|℃|°c|%|sec|초|kg|g|mm|cm|m)$/i;
+      const unitMatch = specStr.match(unitRegex);
+      if (unitMatch) {
+        unitStr = unitMatch[1];
+        specStr = specStr.replace(unitMatch[0], '').trim();
+      }
+
+      if (specStr.includes('/')) {
+        const parts = specStr.split('/').map(p => p.trim()).filter(p => p.length > 0);
+        if (idx <= parts.length) {
+          let chosenVal = parts[idx - 1];
+          chosenVal = chosenVal.replace(/^([a-zA-Z가-힣0-9\s]+)[:=]/, '').trim();
+
+          let res = chosenVal;
+          if (tolStr) res += ` ${tolStr}`;
+          if (unitStr) res += ` ${unitStr}`;
+          return res;
+        }
+      }
+
+      return targetSpec;
+    }
+
+    function normalizeText(val) {
+      if (val === null || val === undefined) return '';
+      let s = String(val).normalize('NFKC');
+      s = s.replace(/[★☆■●◆◇▲▼]/g, '');
+      s = s.replace(/[\r\n\t]+/g, ' ');
+      s = s.replace(/\s*\(\s*/g, '(').replace(/\s*\)\s*/g, ')');
+      s = s.replace(/\s+/g, ' ');
+      return s.trim().toLowerCase();
+    }
+
+    function normalizeKeyword(str) {
+      return normalizeText(str);
+    }
+
+    function normalizeProductFeature(str) {
+      if (!str) return '';
+      let s = normalizeText(str);
+      s = s.replace(/[\[\]()]/g, '');
+      s = s.replace(/\s+/g, '');
+      return s;
+    }
+
+    function getTargetDisplayKeyword(tItem) {
+      if (!tItem) return '-';
+      const cat = (tItem.category || '').trim();
+      const key = (tItem.keyword || '').trim();
+
+      if (key && key !== cat && cleanString(key) !== cleanString(cat)) {
+        return key;
+      }
+      return key || cat || '-';
+    }
+
+    function checkExactKeywordMatch(cpKey, tItem, cpIdx) {
+      if (!cpKey || !tItem) return false;
+      const { baseKey } = parseIndexedKeyword(cpKey);
+      const rawCp = baseKey || cpKey;
+      const normCp = normalizeText(rawCp);
+      if (!normCp) return false;
+
+      // 대상문서 항목이 실제로 인덱스별로 나뉘어 있는 경우(targetIndex > 1)에만 인덱스 불일치를 이유로 거른다.
+      // 대상문서가 단일 통합 항목(targetIndex 기본값 1)인 경우엔 키워드(베이스명)만으로 매칭을 허용하고,
+      // 규격 값은 추후 extractTargetSpecForIndex()로 인덱스에 맞게 분리해서 비교한다.
+      if (tItem.targetIndex && tItem.targetIndex > 1 && cpIdx && tItem.targetIndex !== cpIdx) {
+        return false;
+      }
+
+      const normKey = normalizeText(tItem.keyword);
+      const normCat = normalizeText(tItem.category);
+      const normComb = normalizeText(tItem.combinedKeyword);
+
+      if (normCp === normKey || normCp === normCat || normCp === normComb) {
+        return true;
+      }
+
+      const stripCp = normCp.replace(/\s+/g, '');
+      if (!stripCp) return false;
+
+      const stripKey = normKey.replace(/\s+/g, '');
+      const stripCat = normCat.replace(/\s+/g, '');
+      const stripComb = normComb.replace(/\s+/g, '');
+
+      if (stripCp === stripKey || stripCp === stripCat || stripCp === stripComb) {
+        return true;
+      }
+
+      return false;
+    }
+
+    function calculateKeywordMatchScore(cpKey, targetStr) {
+      if (!cpKey || !targetStr) return 0;
+
+      const { baseKey } = parseIndexedKeyword(cpKey);
+      const rawCpKey = baseKey || cpKey;
+
+      const cleanCp = cleanString(rawCpKey);
+      const cleanTarget = cleanString(targetStr);
+
+      if (!cleanCp || !cleanTarget) return 0;
+      if (cleanCp === cleanTarget) return 1.0;
+
+      const rawCp = String(rawCpKey).toLowerCase().trim();
+      const rawTarget = String(targetStr).toLowerCase().trim();
+      if (rawCp === rawTarget) return 1.0;
+
+      if (cleanTarget.includes(cleanCp) || cleanCp.includes(cleanTarget)) {
+        const minLen = Math.min(cleanCp.length, cleanTarget.length);
+        const maxLen = Math.max(cleanCp.length, cleanTarget.length);
+        const ratio = minLen / maxLen;
+        return Math.min(0.88, Math.max(0.70, ratio * 0.90));
+      }
+
+      const cpTokens = String(rawCpKey).toLowerCase().split(/[\s\-_(),./\\]+/).filter(t => t.length > 1);
+      const targetTokens = String(targetStr).toLowerCase().split(/[\s\-_(),./\\]+/).filter(t => t.length > 1);
+
+      if (cpTokens.length > 0 && targetTokens.length > 0) {
+        const matchedTokens = targetTokens.filter(t =>
+          cpTokens.some(c => cleanString(c) === cleanString(t) || cleanString(c).includes(cleanString(t)) || cleanString(t).includes(cleanString(c)))
+        );
+
+        const isOnlyGenericSuffix = matchedTokens.length === 1 && /^(거리|온도|압력|시간|속도|치수|위치|상태|점검|모니터링)$/i.test(cleanString(matchedTokens[0]));
+
+        if (isOnlyGenericSuffix && targetTokens.length > 1) {
+          return 0.20;
+        }
+
+        const targetRatio = matchedTokens.length / targetTokens.length;
+        const cpRatio = matchedTokens.length / cpTokens.length;
+
+        if (targetRatio >= 0.70 || cpRatio >= 0.70) {
+          return Math.min(0.88, Math.max(targetRatio, cpRatio) * 0.90);
+        }
+      }
+
+      return 0;
+    }
+
+    function compareStrings(s1, s2) {
+      const n1 = normalizeText(s1);
+      const n2 = normalizeText(s2);
+      if (!n1 && !n2) return true;
+      if (n1 === n2) return true;
+      return n1.replace(/\s+/g, '') === n2.replace(/\s+/g, '');
+    }
+
+    function compareNominal(n1, n2) {
+      const c1 = normalizeText(n1);
+      const c2 = normalizeText(n2);
+      if (!c1 && !c2) return true;
+      if (c1 === c2) return true;
+      // 띄어쓰기 차이만 있는 경우(예: "없을 것" vs "없을것")는 동일 문자로 처리
+      if (c1.replace(/\s+/g, '') === c2.replace(/\s+/g, '')) return true;
+
+      const num1 = c1.match(/\d+(\.\d+)?/);
+      const num2 = c2.match(/\d+(\.\d+)?/);
+      if (num1 && num2 && Math.abs(Number(num1[0]) - Number(num2[0])) < 0.01) {
+        return true;
+      }
+      return false;
+    }
+
+    function isBlankValue(val) {
+      if (val === null || val === undefined) return true;
+      const s = String(val).trim();
+      if (s === '' || s === '-' || s === '--' || s === 'None' || s === 'NaN' || s === 'N/A' || s === '없음' || s === '미기재') return true;
+      return false;
+    }
+
+    function normalizeValueForComp(val) {
+      if (isBlankValue(val)) return '';
+      let s = String(val).trim();
+      // 숫자 정규화 (11.9 == 11.90, 8 == 8.0)
+      const numMatch = s.match(/^[-+]?\d+(\.\d+)?$/);
+      if (numMatch) {
+        return String(parseFloat(s));
+      }
+      // 텍스트 값은 띄어쓰기/대소문자 차이를 무시하고 비교
+      // (예: "없을 것" == "없을것", "V/CO" == "v/co")
+      return normalizeText(s).replace(/\s+/g, '');
+    }
+
+    function normalizeUnitForComp(unitStr) {
+      if (!unitStr || isBlankValue(unitStr)) return '';
+      let u = String(unitStr).trim().toLowerCase();
+      if (u === '㎜' || u === 'mm') return 'mm';
+      if (u === '℃' || u === '°c' || u === 'degc') return '℃';
+      if (u.includes('kg') && (u.includes('cm') || u.includes('㎠'))) return 'kg/cm2';
+      if (u === 'mpa') return 'mpa';
+      return u.replace(/[\s\-_(),./\\]/g, '');
+    }
+
+    // 키워드가 일치한 "이후" 규격/단위가 실제로 일치하는지 검증하는 함수
+    // (검사표준서 외 문서: 설비일상점검표/스크류점검일지/작업조건기록지/PFMEA 등 범용 규격 비교용)
+    function extractUnitFromText(text) {
+      if (!text) return '';
+      const match = String(text).match(/(kgf?\/cm[2²]|kgf?\/㎠|kgf?\.cm|kg\/cm[2²]|kg\/㎠|bar|MPa|Pa|V|A|Hz|mm|cm|m|sec|초|s|%|rpm|ea|℃|°c|degc)/i);
+      return match ? match[0] : '';
+    }
+
+    function extractNumericRange(text) {
+      if (!text) return null;
+      const str = String(text);
+
+      // "±" 표기(예: 250 ± 5, 22.6±1) → 중심값 ± 공차를 실제 범위로 환산
+      // ※ 반드시 단위 텍스트(Kg/cm2 등)에 포함된 숫자보다 먼저 매칭되도록 별도 처리
+      const pmMatch = str.match(/([-+]?\d+(?:\.\d+)?)\s*(?:±|\+\/-|\+-)\s*(\d+(?:\.\d+)?)/);
+      if (pmMatch) {
+        const nominal = parseFloat(pmMatch[1]);
+        const tol = parseFloat(pmMatch[2]);
+        if (!isNaN(nominal) && !isNaN(tol)) {
+          return {
+            min: Math.min(nominal - tol, nominal + tol),
+            max: Math.max(nominal - tol, nominal + tol)
+          };
+        }
+      }
+
+      const nums = str.match(/[-+]?\d+(\.\d+)?/g);
+      if (!nums) return null;
+      const parsed = nums.map(Number).filter(n => !isNaN(n));
+      if (parsed.length === 0) return null;
+      return {
+        min: Math.min(...parsed),
+        max: Math.max(...parsed)
+      };
+    }
+
+    function verifySpecAndUnitMatch(cpItem, tItem) {
+      const cpSpecStr = cpItem.spec || '';
+      const tSpecStr = tItem.spec || tItem.specification || '';
+
+      const cpUnit = cpItem.unit || extractUnitFromText(cpSpecStr);
+      const tUnit = tItem.unit || extractUnitFromText(tSpecStr);
+
+      const normCpUnit = normalizeUnitForComp(cpUnit);
+      const normTUnit = normalizeUnitForComp(tUnit);
+
+      const cpNums = extractNumericRange(cpSpecStr);
+      const tNums = extractNumericRange(tSpecStr);
+
+      let numMatch = false;
+      if (cpNums && tNums) {
+        const EPS = 0.01;
+        // 대상문서의 실제 규격(min~max)이 관리계획서 허용범위(min~max) 안에 포함되면 일치로 판정.
+        // (예: 관리계획서 240~260, 대상문서 250±5=245~255 → 허용범위 내에 있으므로 정상)
+        numMatch = (tNums.min >= cpNums.min - EPS) && (tNums.max <= cpNums.max + EPS);
+      } else if (!cpNums && !tNums) {
+        numMatch = compareStrings(cpSpecStr, tSpecStr);
+      } else {
+        numMatch = compareNominal(cpSpecStr, tSpecStr);
+      }
+
+      const hasCpUnit = Boolean(normCpUnit);
+      const hasTUnit = Boolean(normTUnit);
+      const unitMatch = (!hasCpUnit && !hasTUnit) || (normCpUnit === normTUnit);
+
+      if (numMatch && !unitMatch) {
+        return {
+          status: 'MISMATCH (단위)',
+          detailNote: `⚠️ [단위 불일치] 키워드는 일치했으나 단위가 다릅니다. (관리계획서: '${cpUnit || '미기재'}' vs 대상문서: '${tUnit || '미기재'}')`
+        };
+      }
+
+      if (!numMatch) {
+        return {
+          status: 'MISMATCH',
+          detailNote: `❌ [규격 불일치] 키워드는 일치했으나 규격이 다릅니다. 관리계획서 [${cpSpecStr || '-'}] vs 대상문서 [${tSpecStr || '-'}]`
+        };
+      }
+
+      return {
+        status: 'MATCH',
+        detailNote: '키워드 및 규격/단위 100% 일치 (Pass)'
+      };
+    }
+
+    // 1. 표시 기호 판정 함수 (extractCycleFlags 바로 위에 추가)
+    function isMarkedSymbol(val) {
+      if (!val || isBlankValue(val)) return false;
+      const clean = String(val).trim().toUpperCase();
+      const markedSigns = ['X', 'ⓧ', 'Ⓧ', 'O', 'V', '1', 'TRUE', '표시'];
+      return markedSigns.includes(clean) || markedSigns.some(sign => clean.includes(sign));
+    }
+
+    // 2. 주기 추출 함수
+    function extractCycleFlags(row, freqCols, mainFreqText) {
+      const cycle = { S1: false, S2: false, C: false, I: false, E: false, etc: false };
+
+      let checkedInCols = false;
+      if (freqCols) {
+        ['S1', 'S2', 'C', 'I', 'E', 'etc'].forEach(k => {
+          const c = freqCols[k];
+          if (c !== undefined && c !== -1 && Array.isArray(row) && c < row.length) {
+            const val = String(row[c] || '').trim();
+
+            // 👈 요 부분만 수정됨!
+            if (isMarkedSymbol(val)) {
+              cycle[k] = true;
+              checkedInCols = true;
+            }
+
+          }
+        });
+      }
+
+      if (!checkedInCols && mainFreqText) {
+        const clean = String(mainFreqText).toUpperCase();
+        if (/\bS1\b|S1/i.test(clean)) cycle.S1 = true;
+        if (/\bS2\b|S2/i.test(clean)) cycle.S2 = true;
+        if (/\bC\b|C\b/i.test(clean)) cycle.C = true;
+        if (/\bI\b|I\b/i.test(clean)) cycle.I = true;
+        if (/\bE\b|E\b/i.test(clean)) cycle.E = true;
+        if (/\bETC\b|기타/i.test(clean)) cycle.etc = true;
+      }
+
+      return cycle;
+    }
+
+    function formatCycleDisplayText(freqObj) {
+      if (!freqObj) return '-';
+      const active = [];
+      if (freqObj.S1) active.push('S1');
+      if (freqObj.S2) active.push('S2');
+      if (freqObj.C) active.push('C');
+      if (freqObj.I) active.push('I');
+      if (freqObj.E) active.push('E');
+      if (freqObj.etc) active.push('etc');
+
+      return active.length > 0 ? active.join(', ') : '-';
+    }
+
+    function verifyInspectionStandardMatch(cpItem, tItem) {
+      const paramResults = [];
+
+      function checkParam(name, cpVal, tVal, compType = 'text') {
+        let isMatch = false;
+        if (compType === 'number') {
+          const normCp = normalizeValueForComp(cpVal);
+          const normT = normalizeValueForComp(tVal);
+          isMatch = (normCp === normT);
+        } else if (compType === 'unit') {
+          const normCp = normalizeUnitForComp(cpVal);
+          const normT = normalizeUnitForComp(tVal);
+          isMatch = (normCp === normT);
+        } else if (compType === 'boolean') {
+          isMatch = (Boolean(cpVal) === Boolean(tVal));
+        } else {
+          const normCp = normalizeValueForComp(cpVal);
+          const normT = normalizeValueForComp(tVal);
+          isMatch = (normCp === normT);
+        }
+
+        const cpDisp = isBlankValue(cpVal) ? '-' : String(cpVal).trim();
+        const tDisp = isBlankValue(tVal) ? '-' : String(tVal).trim();
+
+        paramResults.push({
+          param: name,
+          cpVal: cpDisp,
+          tVal: tDisp,
+          status: isMatch ? 'MATCH' : 'MISMATCH'
+        });
+
+        return isMatch;
+      }
+
+      checkParam('제품특성', cpItem.productChar, tItem.productChar || tItem.keyword);
+      checkParam('검사구분', cpItem.inspectionClass, tItem.inspectionClass);
+      checkParam('규격하한', cpItem.lower, tItem.lower, 'number');
+      checkParam('Nominal', cpItem.nominal, tItem.nominal, 'number');
+      checkParam('규격상한', cpItem.upper, tItem.upper, 'number');
+      checkParam('단위', cpItem.unit, tItem.unit, 'unit');
+      checkParam('평가/측정방법', cpItem.evalMethod, tItem.evalMethod);
+      checkParam('크기', cpItem.sampleSize, tItem.sampleSize, 'number');
+
+      const cpCycle = cpItem.freqObj || { S1: false, S2: false, C: false, I: false, E: false, etc: false };
+      const tCycle = tItem.freqObj || { S1: false, S2: false, C: false, I: false, E: false, etc: false };
+
+      ['S1', 'S2', 'C', 'I', 'E', 'etc'].forEach(k => {
+        const cpFlag = Boolean(cpCycle[k]);
+        const tFlag = Boolean(tCycle[k]);
+        const isMatch = (cpFlag === tFlag);
+        paramResults.push({
+          param: `${k} 주기`,
+          cpVal: cpFlag ? '표시' : '미표시',
+          tVal: tFlag ? '표시' : '미표시',
+          status: isMatch ? 'MATCH' : 'MISMATCH'
+        });
+      });
+
+      const overallMatch = paramResults.every(p => p.status === 'MATCH');
+
+      const cpProduct = cpItem.productChar || cpItem.processChar || '';
+      const notes = [`[검사표준서] 제품특성 '${cpProduct}' 매칭 성공`];
+      paramResults.forEach(p => {
+        if (p.status === 'MATCH') {
+          notes.push(`→ ${p.param} 일치`);
+        } else {
+          notes.push(`→ ${p.param} 불일치 (관리계획서: ${p.cpVal} / 검사표준서: ${p.tVal})`);
+        }
+      });
+      notes.push(`\n최종 판정: ${overallMatch ? 'MATCH' : 'MISMATCH'}`);
+
+      const targetSpecSummary = `${tItem.productChar || tItem.keyword}
+검사구분: ${isBlankValue(tItem.inspectionClass) ? '-' : tItem.inspectionClass}
+규격: ${formatCleanRangeSpec(tItem.lower, tItem.nominal, tItem.upper)} ${tItem.unit || ''}
+Nominal: ${isBlankValue(tItem.nominal) ? '-' : tItem.nominal}
+평가방법: ${isBlankValue(tItem.evalMethod) ? '-' : tItem.evalMethod}
+크기: ${isBlankValue(tItem.sampleSize) ? '-' : tItem.sampleSize}
+주기: ${formatCycleDisplayText(tItem.freqObj)}`.trim();
+
+      return {
+        isMatch: overallMatch,
+        paramResults: paramResults,
+        detailNote: notes.join('\n'),
+        targetDisplaySpec: targetSpecSummary
+      };
+    }
+
+    function extractKeywordAndSpecFromOcrLine(lineStr) {
+      let line = String(lineStr || '').trim();
+      if (!line || /^---\s*Page|^Uploaded File/i.test(line)) {
+        return { keyword: '', spec: '', unit: '' };
+      }
+
+      line = line.replace(/^(?:\d+[\.\)]|\[\d+\]|\*|-)\s*/, '');
+
+      let keyword = '';
+      let spec = '';
+      let unit = '';
+
+      const colonIdx = line.search(/[:;=]/);
+      if (colonIdx > 0 && colonIdx < line.length - 1) {
+        keyword = line.substring(0, colonIdx).trim();
+        spec = line.substring(colonIdx + 1).trim();
+      } else {
+        const specRegex = /((?:MAX|MIN|약)?\s*[\d.]+\s*(?:[~:~-]|±|~|\+\/-)?\s*[\d.]*\s*(?:℃|도|C|c|bar|kgf?\/cm[2²]?|kg|g|mm|cm|m|sec|초|s|%|RPM|rpm|EA|ea|MPa|Pa|V|A|Hz)?)/i;
+        const match = line.match(specRegex);
+        if (match && match.index > 0) {
+          keyword = line.substring(0, match.index).trim();
+          spec = line.substring(match.index).trim();
+        } else {
+          keyword = line;
+          spec = '-';
+        }
+      }
+
+      keyword = keyword.replace(/^[\d.\s\-_()]+/, '').replace(/[:;=-]+$/, '').trim();
+
+      const unitMatch = spec.match(/(℃|도|bar|kgf?\/cm[2²]?|kg|g|mm|cm|m|sec|초|s|%|RPM|rpm|EA|ea|MPa|Pa|V|A|Hz)/i);
+      if (unitMatch) {
+        unit = unitMatch[0];
+      }
+
+      return { keyword: keyword || line, spec: spec || '-', unit: unit };
+    }
+
+    function parseInspectionStandardDoc(matrix) {
+      if (!matrix || matrix.length === 0) return [];
+
+      // 1. 백엔드 공통 문서 구조(객체 배열) 수신 시 처리
+      if (typeof matrix[0] === 'object' && !Array.isArray(matrix[0]) && matrix[0].keyword !== undefined) {
+        return matrix.map(item => ({
+          productChar: item.keyword || '',
+          keyword: item.keyword || '',
+          category: '',
+          combinedKeyword: item.keyword || '',
+          inspectionClass: '',
+          nominal: item.specification || '-',
+          evalMethod: '',
+          sampleSize: '',
+          freqObj: { is100Percent: false, frequencyText: '-' },
+          spec: item.specification || '-',
+          unit: item.unit || '',
+          targetIndex: 1
+        }));
+      }
+
+      // 2. Excel 및 구조화된 테이블 2D Matrix 파싱
+      const maxColsInMatrix = Math.max(...matrix.map(r => Array.isArray(r) ? r.length : 0));
+
+      let headerIdx = -1;
+      let colProdChar = -1, colInspectionClass = -1, colNominal = -1, colEvalMethod = -1, colSampleSize = -1, colLowerIdx = -1, colUpperIdx = -1, colUnitIdx = -1;
+      let freqCols = { S1: -1, S2: -1, C: -1, I: -1, E: -1, etc: -1 };
+
+      for (let r = 0; r < Math.min(20, matrix.length); r++) {
+        const row = matrix[r];
+        if (!Array.isArray(row)) continue;
+        row.forEach((cell, c) => {
+          const val = String(cell).replace(/\s+/g, '').toLowerCase();
+
+          if ((val.includes('제품특성') || val.includes('검사항목') || val.includes('점검항목')) && colProdChar === -1) {
+            colProdChar = c;
+            headerIdx = r;
+          }
+          if ((val.includes('검사구분') || val.includes('공시구분') || val.includes('특성구분') || val.includes('특별특성')) && colInspectionClass === -1) {
+            colInspectionClass = c;
+          }
+
+          if ((val.includes('규격하한') || val === '하한' || val === 'min') && colLowerIdx === -1) {
+            colLowerIdx = c;
+          }
+          if ((val === 'nominal' || val.includes('nominal') || val.includes('norminal') || val.includes('노미널') || val.includes('노미날') || val === '기준치') && colNominal === -1) {
+            colNominal = c;
+          }
+          if ((val.includes('규격상한') || val === '상한' || val === 'max') && colUpperIdx === -1) {
+            colUpperIdx = c;
+          }
+          if ((val === '단위' || val.includes('단위')) && colUnitIdx === -1) {
+            colUnitIdx = c;
+          }
+
+          if ((val.includes('평가/측정방법') || val.includes('측정방법') || val.includes('평가방법') || val.includes('검사방법')) && colEvalMethod === -1) {
+            colEvalMethod = c;
+          }
+          if ((val.includes('크기') || val.includes('샘플크기') || val.includes('샘플링')) && colSampleSize === -1) {
+            colSampleSize = c;
+          }
+
+          // 👇 이 영역(주기 헤더 열 매핑)을 추가하세요
+          if (val === 's1' && freqCols.S1 === -1) freqCols.S1 = c;
+          if (val === 's2' && freqCols.S2 === -1) freqCols.S2 = c;
+          if (val === 'c' && freqCols.C === -1) freqCols.C = c;
+          if (val === 'i' && freqCols.I === -1) freqCols.I = c;
+          if (val === 'e' && freqCols.E === -1) freqCols.E = c;
+          if ((val === 'etc' || val === '기타') && freqCols.etc === -1) freqCols.etc = c;
+        });
+      }
+
+      const items = [];
+
+      // 2-A. 단일 열/비구조화 OCR 텍스트 라인 파싱 Fallback
+      if (maxColsInMatrix <= 2 && colProdChar === -1 && colNominal === -1) {
+        matrix.forEach((row) => {
+          if (!Array.isArray(row)) return;
+          const fullLine = row.join(' ').trim();
+          if (!fullLine || fullLine.length < 2) return;
+          if (/^---\s*Page|^Uploaded File|GMT\+|한국\s*표준시|Moelx|Molex|Ansan/i.test(fullLine)) return;
+
+          const parsed = extractKeywordAndSpecFromOcrLine(fullLine);
+          if (parsed.keyword) {
+            items.push({
+              productChar: parsed.keyword,
+              keyword: parsed.keyword,
+              category: 'OCR',
+              combinedKeyword: parsed.keyword,
+              inspectionClass: '',
+              nominal: parsed.spec,
+              evalMethod: '',
+              sampleSize: '',
+              freqObj: { is100Percent: false, frequencyText: '-' },
+              spec: parsed.spec,
+              unit: parsed.unit,
+              targetIndex: 1
+            });
+          }
+        });
+        return items;
+      }
+
+      if (headerIdx === -1) headerIdx = 0;
+      if (colProdChar === -1) colProdChar = 0;
+
+      for (let r = headerIdx + 1; r < matrix.length; r++) {
+        const row = matrix[r];
+        if (!Array.isArray(row) || row.length === 0) continue;
+
+        const prodChar = String(row[colProdChar] || '').trim();
+        if (isDashOrEmpty(prodChar) || /제품특성|검사항목|점검항목|구분|규격|Nominal|Page|GMT\+|한국\s*표준시|Molex|Ansan|Duraclik/i.test(prodChar)) {
+          continue;
+        }
+
+        const inspectionClass = (colInspectionClass !== -1 && row[colInspectionClass] !== undefined) ? String(row[colInspectionClass]).trim() : '';
+        const nominal = (colNominal !== -1 && row[colNominal] !== undefined) ? String(row[colNominal]).trim() : '';
+        const evalMethod = (colEvalMethod !== -1 && row[colEvalMethod] !== undefined) ? String(row[colEvalMethod]).trim() : '';
+        const sampleSize = (colSampleSize !== -1 && row[colSampleSize] !== undefined) ? String(row[colSampleSize]).trim() : '';
+        const lower = (colLowerIdx !== -1 && row[colLowerIdx] !== undefined) ? String(row[colLowerIdx]).trim() : '';
+        const upper = (colUpperIdx !== -1 && row[colUpperIdx] !== undefined) ? String(row[colUpperIdx]).trim() : '';
+        const unit = (colUnitIdx !== -1 && row[colUnitIdx] !== undefined) ? String(row[colUnitIdx]).trim() : '';
+
+        const freqFlags = extractCycleFlags(row, freqCols, '');
+
+        items.push({
+          productChar: prodChar,
+          keyword: prodChar,
+          category: '',
+          combinedKeyword: prodChar,
+          inspectionClass: inspectionClass,
+          lower: lower,
+          nominal: nominal,
+          upper: upper,
+          unit: unit,
+          evalMethod: evalMethod,
+          sampleSize: sampleSize,
+          freqObj: freqFlags,
+          spec: formatCleanRangeSpec(lower, nominal, upper),
+          targetIndex: 1
+        });
+      }
+
+      return items;
+    }
+
+    function getMatrixFromDocData(key) {
+      const item = docData[key];
+      if (!item) return [];
+
+      const filesList = (item.filesList && item.filesList.length > 0) ? item.filesList : [];
+      if (filesList.length === 0) return [];
+
+      const combinedMatrix = [];
+      filesList.forEach((fileItem) => {
+        if (fileItem.fileType === 'excel' && fileItem.workbook && fileItem.activeSheet) {
+          const sheet = fileItem.workbook.Sheets[fileItem.activeSheet];
+          const m = sheetToMatrix(sheet);
+          if (m && m.length > 0) combinedMatrix.push(...m);
+        } else if (
+          key === 'cp' &&
+          fileItem.apiResult &&
+          Array.isArray(fileItem.apiResult.raw_rows) &&
+          fileItem.apiResult.raw_rows.length > 0
+        ) {
+          // 관리계획서(PDF)는 컬럼(공정명/제품특성/공정특성/작업요소/규격/관리기록방법/
+          // 평가방법/샘플크기/S1~E 등)이 많아 keyword+spec으로 축약하면 정보가 사라진다.
+          // 디지털 PDF에서 뽑은 원본 표(raw_rows)가 있으면 엑셀 시트와 동일하게
+          // parseControlPlan()의 컬럼 헤더 인식 로직을 그대로 태운다.
+          combinedMatrix.push(...fileItem.apiResult.raw_rows);
+        } else if (
+          key === 'sc' &&
+          fileItem.apiResult &&
+          (
+            (Array.isArray(fileItem.apiResult.ocr_raw_rows) && fileItem.apiResult.ocr_raw_rows.length > 0) ||
+            (Array.isArray(fileItem.apiResult.raw_rows) && fileItem.apiResult.raw_rows.length > 0)
+          )
+        ) {
+          // 스크류 점검일지의 "마모도 검사 기준" 패널은 체크링/스크류 두 섹션이
+          // 한 줄에 나란히 있어서 keyword+spec 한 쌍으로 축약하면 구분이 안 된다.
+          // 원본 행(raw grid)을 그대로 넘겨서 parseScrewLogDoc()이 OK 행 중
+          // 가장 오른쪽 숫자범위 셀(=스크류 섹션)을 정확히 골라내게 한다.
+          const scRows = (fileItem.apiResult.ocr_raw_rows && fileItem.apiResult.ocr_raw_rows.length > 0)
+            ? fileItem.apiResult.ocr_raw_rows
+            : fileItem.apiResult.raw_rows;
+          combinedMatrix.push(...scRows);
+        } else if (
+          key === 'wc' &&
+          fileItem.apiResult &&
+          Array.isArray(fileItem.apiResult.items) &&
+          fileItem.fileType !== 'excel'
+        ) {
+          // 작업조건기록지 PDF/사진은 제목·원자재번호·운영구분 범례·작성기준·
+          // 정지사유 같은 텍스트가 검사항목(1~36번)과 뒤섞여 추출되는 경우가
+          // 있다. 진짜 검사항목 행은 전부 "번호(No)"로 시작하고, 그 외
+          // 제목/범례/기준 문구는 번호가 없으므로, 번호가 있는 행만 남긴다.
+          const numberedItems = fileItem.apiResult.items.filter(
+            it => it && it.row_number !== null && it.row_number !== undefined
+          );
+          combinedMatrix.push(...(numberedItems.length > 0 ? numberedItems : fileItem.apiResult.items));
+        } else if (fileItem.apiResult && fileItem.apiResult.items) {
+          combinedMatrix.push(...fileItem.apiResult.items);
+        }
+      });
+
+      return combinedMatrix;
+    }
+
+    const REQUIRED_DOCS = [
+      { key: 'cp', name: '관리계획서' },
+      { key: 'is', name: '검사표준서' },
+      { key: 'eq', name: '설비일상점검표' },
+      { key: 'sc', name: '스크류 점검일지' },
+      { key: 'wc', name: '작업조건기록지' }
+    ];
+
+    function isDocUploaded(key) {
+      const item = docData[key];
+      if (!item) return false;
+      if (item.filesList && item.filesList.length > 0) return true;
+      if (item.fileName || item.workbook) return true;
+      return false;
+    }
+
+    function parseControlPlan(matrix) {
+      if (!matrix || matrix.length === 0) return [];
+
+      // 백엔드 공통 문서 구조(객체 배열) 수신 시 예외 처리
+      if (typeof matrix[0] === 'object' && !Array.isArray(matrix[0]) && matrix[0].keyword !== undefined) {
+        return matrix.map(item => ({
+          processName: '공정',
+          productChar: item.keyword || '',
+          processChar: item.keyword || '',
+          workElem: '',
+          spec: item.specification || '-',
+          lower: item.lower || '',
+          nominal: item.nominal || '',
+          upper: item.upper || '',
+          unit: item.unit || '',
+          rawMethod: '검사표준서',
+          inspectionClass: '',
+          evalMethod: '',
+          sampleSize: '',
+          freqObj: { is100Percent: false, frequencyText: '-' }
+        }));
+      }
+
+      let headerIdx = -1;
+      let colProcess = -1, colProdChar = -1, colK1 = -1, colK2 = -1;
+      let colLower = -1, colNominal = -1, colUpper = -1, colUnit = -1, colMethod = -1, colStandard = -1;
+      let colInspectionClass = -1, colEvalMethod = -1, colSampleSize = -1;
+      let freqCols = { S1: -1, S2: -1, C: -1, I: -1, E: -1, etc: -1, mainFreq: -1 };
+      let colSpecHeader = -1;
+
+      for (let r = 0; r < Math.min(20, matrix.length); r++) {
+        const row = matrix[r];
+        if (!Array.isArray(row)) continue;
+        row.forEach((cell, c) => {
+          const val = String(cell).replace(/\s+/g, '').toLowerCase();
+
+          if ((/공정단계명|작업설명|공정명/i.test(val) || val === '공정') && colProcess === -1) colProcess = c;
+          if (val.includes('제품특성') && colProdChar === -1) colProdChar = c;
+          if (val.includes('공정특성') && colK1 === -1) colK1 = c;
+          if (val.includes('작업요소') && colK2 === -1) colK2 = c;
+
+          if ((val.includes('검사구분') || val.includes('공시구분') || val.includes('특성구분') || val.includes('특별특성')) && colInspectionClass === -1) colInspectionClass = c;
+          if ((val.includes('평가/측정방법') || val.includes('측정방법') || val.includes('평가방법') || val.includes('검사방법')) && colEvalMethod === -1) colEvalMethod = c;
+          if ((val.includes('크기') || val.includes('샘플크기') || val.includes('샘플링')) && colSampleSize === -1) colSampleSize = c;
+
+          if (val === 's1' && freqCols.S1 === -1) freqCols.S1 = c;
+          if (val === 's2' && freqCols.S2 === -1) freqCols.S2 = c;
+          if (val === 'c' && freqCols.C === -1) freqCols.C = c;
+          if (val === 'i' && freqCols.I === -1) freqCols.I = c;
+          if (val === 'e' && freqCols.E === -1) freqCols.E = c;
+          if ((val === 'etc' || val === '기타') && freqCols.etc === -1) freqCols.etc = c;
+
+          if ((val.includes('주기') || val.includes('검사주기')) && freqCols.mainFreq === -1) {
+            freqCols.mainFreq = c;
+          }
+
+          if ((val === '규격' || val === '관리규격' || val.includes('규격(')) && colSpecHeader === -1) {
+            colSpecHeader = c;
+          }
+
+          if ((val.includes('규격하한') || val === '하한' || val === 'min') && colLower === -1) {
+            colLower = c;
+          }
+          if ((val === 'nominal' || val.includes('nominal') || val.includes('norminal') || val.includes('노미널') || val.includes('노미날') || val === '기준치') && colNominal === -1) {
+            colNominal = c;
+          }
+          if ((val.includes('규격상한') || val === '상한' || val === 'max') && colUpper === -1) {
+            colUpper = c;
+          }
+
+          if ((val === '단위' || val.includes('단위')) && colUnit === -1) {
+            colUnit = c;
+          }
+          if ((val.includes('관리기록방법') || val.includes('기록방법') || val.includes('기록문서')) && colMethod === -1) {
+            colMethod = c;
+          }
+          if (val.includes('관리표준') && colStandard === -1) {
+            colStandard = c;
+          }
+        });
+
+        if (colK1 !== -1 || colK2 !== -1) {
+          headerIdx = r;
+        }
+      }
+
+      if (headerIdx === -1) headerIdx = 0;
+
+      if (colProcess === -1) colProcess = 1;
+      if (colK2 === -1) colK2 = 3;
+      if (colProdChar === -1) colProdChar = 5;
+      if (colK1 === -1) colK1 = 7;
+
+      if (colLower === -1 && colSpecHeader !== -1) colLower = colSpecHeader;
+      if (colNominal === -1 && colLower !== -1) colNominal = colLower + 1;
+      if (colUpper === -1 && colNominal !== -1) colUpper = colNominal + 1;
+
+      if (colLower === -1) colLower = 10;
+      if (colNominal === -1) colNominal = 11;
+      if (colUpper === -1) colUpper = 12;
+      if (colUnit === -1) colUnit = 13;
+      if (colMethod === -1) colMethod = 16;
+
+      const items = [];
+      for (let r = headerIdx + 1; r < matrix.length; r++) {
+        const row = matrix[r];
+        if (!Array.isArray(row)) continue;
+
+        const pName = row[colProcess] || row[0] || row[1] || `공정-${r}`;
+        const prodChar = (colProdChar !== -1 && row[colProdChar] !== undefined) ? String(row[colProdChar]).trim() : (row[5] || row[6] || '').trim();
+        const k1 = (colK1 !== -1 && row[colK1] !== undefined) ? String(row[colK1]).trim() : '';
+        const k2 = (colK2 !== -1 && row[colK2] !== undefined && !/^\d+$/.test(String(row[colK2]).trim())) ? String(row[colK2]).trim() : (row[3] && !/^\d+$/.test(String(row[3]).trim()) ? String(row[3]).trim() : '');
+
+        const inspectionClass = (colInspectionClass !== -1 && row[colInspectionClass] !== undefined) ? String(row[colInspectionClass]).trim() : (row[6] || '').trim();
+        const nominalVal = (colNominal !== -1 && row[colNominal] !== undefined) ? String(row[colNominal]).trim() : (row[11] || '').trim();
+        const evalMethod = (colEvalMethod !== -1 && row[colEvalMethod] !== undefined) ? String(row[colEvalMethod]).trim() : (row[14] || '').trim();
+        const sampleSize = (colSampleSize !== -1 && row[colSampleSize] !== undefined) ? String(row[colSampleSize]).trim() : (row[15] || '').trim();
+        const mainFreqText = (freqCols.mainFreq !== -1 && row[freqCols.mainFreq] !== undefined) ? String(row[freqCols.mainFreq]).trim() : '';
+
+        const freqObj = extractCycleFlags(row, freqCols, mainFreqText);
+
+        const rawLower = (colLower !== -1 && row[colLower] !== undefined) ? String(row[colLower]).trim() : '';
+        const rawNominal = (colNominal !== -1 && row[colNominal] !== undefined) ? String(row[colNominal]).trim() : '';
+        const rawUpper = (colUpper !== -1 && row[colUpper] !== undefined) ? String(row[colUpper]).trim() : '';
+        const unit = (colUnit !== -1 && row[colUnit] !== undefined) ? String(row[colUnit]).trim() : '';
+
+        let method = '';
+
+        if (colStandard !== -1 && colStandard < row.length && row[colStandard] !== undefined) {
+          const stdVal = String(row[colStandard]).trim();
+          if (normalizeTargetDoc(stdVal) === '검사표준서') {
+            method = stdVal;
+          }
+        }
+
+        if (!method && colMethod !== -1 && colMethod < row.length && row[colMethod] !== undefined) {
+          const methodVal = String(row[colMethod]).trim();
+          if (methodVal && !isDashOrEmpty(methodVal)) {
+            method = methodVal;
+          }
+        }
+
+        if (!method && colStandard !== -1 && colStandard < row.length && row[colStandard] !== undefined) {
+          const stdVal = String(row[colStandard]).trim();
+          if (stdVal && !isDashOrEmpty(stdVal)) {
+            method = stdVal;
+          }
+        }
+
+        if (!method || method === '(미기재)') {
+          for (let c = 0; c < row.length; c++) {
+            const cellVal = String(row[c] || '').trim();
+            if (cellVal && normalizeTargetDoc(cellVal)) {
+              method = cellVal;
+              break;
+            }
+          }
+        }
+
+        if (!method || method === '(미기재)') {
+          const fullRowText = row.join(' ').trim();
+          const docType = normalizeTargetDoc(fullRowText);
+          if (docType) {
+            method = docType;
+          }
+        }
+
+        if (!method) {
+          method = '(미기재)';
+        }
+
+        if (/공정특성|작업요소|Nominal|관리기록방법|제품특성/i.test(k1) || /공정특성|작업요소|Nominal|관리기록방법/i.test(k2)) {
+          continue;
+        }
+
+        const specCandidates = [rawNominal, rawLower, rawUpper];
+        const validSpecs = specCandidates.filter(v => !isDashOrEmpty(v) && v !== k1 && v !== k2 && !/규격|하한|상한|Nominal|단위/i.test(v));
+
+        let combinedSpec = '';
+        if (validSpecs.length > 0) {
+          combinedSpec = formatCleanRangeSpec(rawLower, rawNominal, rawUpper);
+        } else {
+          combinedSpec = '-';
+        }
+
+        combinedSpec = formatCpSpecWithUnit(combinedSpec, unit);
+
+        if ((k1 && k1.length > 1) || (k2 && k2.length > 1) || (prodChar && prodChar.length > 1) || combinedSpec || method) {
+          items.push({
+            processName: pName,
+            productChar: prodChar,
+            processChar: k1,
+            workElem: k2,
+            spec: combinedSpec,
+            lower: rawLower,
+            nominal: nominalVal,
+            upper: rawUpper,
+            unit: unit,
+            rawMethod: method,
+            inspectionClass: inspectionClass,
+            evalMethod: evalMethod,
+            sampleSize: sampleSize,
+            freqObj: freqObj
+          });
+        }
+      }
+
+      return items;
+    }
+
+    function parseScrewLogDoc(matrix) {
+      if (!matrix || matrix.length === 0) return [];
+
+      // 백엔드(OCR/PDF) 공통 문서 구조(객체 배열) 수신 시 별도 처리
+      if (typeof matrix[0] === 'object' && !Array.isArray(matrix[0]) && matrix[0].keyword !== undefined) {
+        let ocrSpecValue = '-';
+        for (const item of matrix) {
+          const kw = String(item.keyword || '');
+          const sp = String(item.specification || '');
+          if (/스크류|screw/i.test(kw + ' ' + sp) && sp && sp !== '-') {
+            ocrSpecValue = sp;
+            break;
+          }
+        }
+        return [{
+          category: '스크류',
+          keyword: '스크류 직경',
+          combinedKeyword: '스크류 직경',
+          spec: ocrSpecValue,
+          unit: '',
+          targetIndex: 1
+        }];
+      }
+
+      let specValue = '-';
+
+      // 1. 마모도 판정표 헤더 위치 탐색 (상단 영역) & 하단 일자별 점검기록 영역 차단
+      let mamoStartRow = -1;
+      let logStartRow = matrix.length;
+
+      for (let r = 0; r < matrix.length; r++) {
+        const row = matrix[r];
+        if (!Array.isArray(row)) continue;
+        const rowStr = row.join(' ').replace(/\s+/g, '');
+
+        if ((rowStr.includes('마모도판정표') || rowStr.includes('마모도') || rowStr.includes('판정표')) && mamoStartRow === -1) {
+          mamoStartRow = r;
+        }
+
+        if (r > 3 && (rowStr.includes('점검일자') || rowStr.includes('최근점검') || rowStr.includes('점검기록') || rowStr.includes('점검일지') || rowStr.includes('점검일'))) {
+          logStartRow = r;
+          break;
+        }
+      }
+
+      const searchStart = mamoStartRow !== -1 ? mamoStartRow : 0;
+      const searchEnd = Math.min(logStartRow, searchStart + 15);
+
+      // 1.5 "OK/NG 판정 기준" 양식 우선 탐색 (예: molex 스크류 점검/청소 일지)
+      // 이 양식은 "마모도 검사 기준" 패널 안에 체크링(왼쪽)/스크류(오른쪽) 두 섹션이
+      // 한 줄에 나란히 있고, 판정=OK인 행이 합격 기준(치수 범위)을 담고 있다.
+      // 항상 왼쪽=체크링, 오른쪽=스크류 순서로 배치되므로, OK 행에서 "가장 오른쪽"에
+      // 있는 숫자범위(NN.NN~NN.NN 또는 NN.NN 이하) 셀이 정확히 스크류 값이다.
+      const numericRangePattern = /^\d+(\.\d+)?\s*[~\-–]\s*\d+(\.\d+)?$/;
+      const numericBelowPattern = /^\d+(\.\d+)?\s*(이하|이상|미만|초과)$/;
+
+      for (let r = searchStart; r < searchEnd; r++) {
+        const row = matrix[r];
+        if (!Array.isArray(row)) continue;
+
+        const hasOK = row.some(cell => /^ok$/i.test(String(cell || '').trim()));
+        if (!hasOK) continue;
+
+        let rightmostRangeVal = null;
+        row.forEach(cell => {
+          const val = String(cell || '').trim().replace(/\s+/g, '');
+          if (numericRangePattern.test(val) || numericBelowPattern.test(val)) {
+            rightmostRangeVal = val; // 왼→오 순서로 훑으므로 마지막에 남는 값이 가장 오른쪽 매치
+          }
+        });
+
+        if (rightmostRangeVal) {
+          specValue = rightmostRangeVal;
+          break;
+        }
+      }
+
+      // 2. (위에서 못 찾았을 때) 마모도 판정표 영역 안에서 A등급 / 스크류 직경 기준치 파싱
+      for (let r = searchStart; specValue === '-' && r < searchEnd; r++) {
+        const row = matrix[r];
+        if (!Array.isArray(row)) continue;
+
+        for (let c = 0; c < row.length; c++) {
+          const val = String(row[c] || '').trim();
+          const cleanVal = val.replace(/\s+/g, '');
+
+          // 'A등급' 또는 'A' 셀 발견 시
+          if (cleanVal === 'A등급' || cleanVal === 'A' || cleanVal === 'AGrade' || cleanVal.includes('A등급')) {
+            // (1) 바로 아래 행 셀 검사
+            if (r + 1 < matrix.length && matrix[r + 1][c] && !isDashOrEmpty(matrix[r + 1][c])) {
+              const candidate = String(matrix[r + 1][c]).trim();
+              if (!/B등급|C등급|판정|구분|점검/i.test(candidate)) {
+                specValue = candidate;
+                break;
+              }
+            }
+            // (2) 바로 우측 셀 검사
+            if (c + 1 < row.length && row[c + 1] && !isDashOrEmpty(row[c + 1])) {
+              const candidate = String(row[c + 1]).trim();
+              if (!/B등급|C등급|판정|구분|점검/i.test(candidate)) {
+                specValue = candidate;
+                break;
+              }
+            }
+          }
+
+          // '스크류' 컬럼의 A등급 행 값 탐색
+          if (cleanVal.includes('스크류') && (cleanVal.includes('직경') || cleanVal.includes('외경') || cleanVal.includes('규격') || cleanVal === '스크류')) {
+            if (r + 1 < searchEnd && matrix[r + 1][c] && !isDashOrEmpty(matrix[r + 1][c])) {
+              const candidate = String(matrix[r + 1][c]).trim();
+              if (/[\d.Øø]+/.test(candidate) && !/점검|일자|일시/i.test(candidate)) {
+                if (specValue === '-') specValue = candidate;
+              }
+            }
+          }
+        }
+        if (specValue !== '-') break;
+      }
+
+      // 3. Fallback: A등급 단어가 있는 셀 주변에서 수치/규격 텍스트 추출 (상단 마모도 판정표 영역 한정)
+      if (specValue === '-') {
+        for (let r = searchStart; r < searchEnd; r++) {
+          const row = matrix[r];
+          if (!Array.isArray(row)) continue;
+          for (let c = 0; c < row.length; c++) {
+            const val = String(row[c] || '').trim();
+            if (/A등급|A\s*등급/i.test(val)) {
+              for (let dr = 0; dr <= 2; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                  if (r + dr < matrix.length && c + dc >= 0 && c + dc < matrix[r + dr].length) {
+                    const cell = String(matrix[r + dr][c + dc] || '').trim();
+                    if (cell && cell !== val && /[\d.Øø]+/.test(cell) && !/점검|일자|B등급|C등급/i.test(cell)) {
+                      specValue = cell;
+                      break;
+                    }
+                  }
+                }
+                if (specValue !== '-') break;
+              }
+            }
+            if (specValue !== '-') break;
+          }
+          if (specValue !== '-') break;
+        }
+      }
+
+      return [{
+        category: '스크류',
+        keyword: '스크류 직경',
+        combinedKeyword: '스크류 직경',
+        spec: specValue,
+        unit: '',
+        targetIndex: 1
+      }];
+    }
+
+    function parseGenericDoc(matrix, docName) {
+      if (!matrix || matrix.length === 0) return [];
+
+      if (Array.isArray(matrix) && matrix.length > 0 && matrix[0] && !Array.isArray(matrix[0]) && matrix[0].keyword) {
+        return matrix.map(item => ({
+          category: '',
+          keyword: item.keyword || '',
+          combinedKeyword: item.keyword || '',
+          spec: item.specification || '-',
+          lower: item.lower || '',
+          nominal: item.nominal || '',
+          upper: item.upper || '',
+          unit: item.unit || '',
+          inspectionCycle: item.inspection_cycle || '-',
+          sourcePage: item.source_page || 1,
+          confidence: item.confidence || 1.0,
+          targetIndex: 1
+        }));
+      }
+
+      const items = [];
+      let headerIdx = -1;
+      let colCat = -1, colKey = -1, colSpec = -1, colTol = -1, colUnit = -1;
+
+      // 헤더 탐색 (해당 행에서 헤더를 처음 발견했을 때만 headerIdx 지정)
+      for (let r = 0; r < Math.min(20, matrix.length); r++) {
+        const row = matrix[r];
+        if (!row) continue;
+
+        let matchedInThisRow = false;
+        row.forEach((cell, c) => {
+          const val = String(cell).replace(/\s+/g, '').toLowerCase();
+          if ((val.includes('구분') || val.includes('분류') || val.includes('공정명')) && colCat === -1) colCat = c;
+          if ((val.includes('점검항목') || val.includes('검사항목') || val.includes('작업조건') || val.includes('항목명') || val.includes('점검내용') || val.includes('점검사항')) && colKey === -1) {
+            colKey = c;
+            matchedInThisRow = true;
+          }
+          if ((val.includes('규격') || val.includes('관리기준') || val.includes('점검기준')) && colSpec === -1) {
+            colSpec = c;
+            matchedInThisRow = true;
+          }
+          if ((val.includes('공차') || val.includes('허용차')) && colTol === -1) colTol = c;
+          if ((val.includes('단위') || val.includes('unit')) && colUnit === -1) colUnit = c;
+        });
+
+        //  처음 매칭된 헤더 행 위치만 저장하도록 수정
+        if (matchedInThisRow && headerIdx === -1) {
+          headerIdx = r;
+        }
+      }
+
+      if (headerIdx === -1) headerIdx = 0;
+
+      // 데이터 행 읽기
+      for (let r = headerIdx + 1; r < matrix.length; r++) {
+        const row = matrix[r];
+        if (!row || row.length === 0) continue;
+
+        let keyword = (colKey !== -1 && colKey < row.length && row[colKey]) ? String(row[colKey]).trim() : '';
+        let spec = (colSpec !== -1 && colSpec < row.length && row[colSpec]) ? String(row[colSpec]).trim() : '';
+        let tol = (colTol !== -1 && colTol < row.length && row[colTol]) ? String(row[colTol]).trim() : '';
+        let unit = (colUnit !== -1 && colUnit < row.length && row[colUnit]) ? String(row[colUnit]).trim() : '';
+        let category = (colCat !== -1 && colCat < row.length && row[colCat]) ? String(row[colCat]).trim() : '';
+
+        if (!keyword || isDashOrEmpty(keyword) || /점검항목|검사항목|작업조건|구분|규격/i.test(keyword)) {
+          const endKeyCol = (colSpec !== -1 && colSpec > 0) ? Math.min(colSpec, row.length) : Math.min(4, row.length);
+          const cellCandidates = [];
+          for (let c = 0; c < endKeyCol; c++) {
+            if (c === colTol || c === colUnit || c === colSpec) continue;
+            const val = (row[c] || '').trim();
+            if (!isDashOrEmpty(val) && !/점검항목|검사항목|작업조건|구분|점검|특이사항|No|번호|규격|공차|단위/i.test(val) && !/^\d+$/.test(val) && val.length > 1) {
+              cellCandidates.push(val);
+            }
+          }
+          if (cellCandidates.length > 0) {
+            keyword = cellCandidates[cellCandidates.length - 1];
+            if (!category && cellCandidates.length >= 2) category = cellCandidates[0];
+          }
+        }
+
+        if (keyword && !isDashOrEmpty(keyword) && !/점검항목|검사항목|작업조건|구분|규격|No|번호/i.test(keyword)) {
+          if (spec && tol && !spec.includes('±') && !spec.includes('+')) {
+            const cleanTol = tol.includes('±') ? tol : `± ${tol}`;
+            spec = `${spec} ${cleanTol}`;
+          }
+
+          if (unit && unit !== '-' && spec && !spec.toLowerCase().includes(unit.toLowerCase())) {
+            spec = `${spec} ${unit}`;
+          }
+
+          items.push({
+            category: category,
+            keyword: keyword,
+            combinedKeyword: category ? `${category} ${keyword}` : keyword,
+            spec: spec || '-',
+            unit: unit,
+            targetIndex: 1
+          });
+        }
+      }
+      return items;
+    }
+
+    function runAnalysis() {
+      try {
+        if (!isDocUploaded('cp')) {
+          showToast(bi(
+            '⚠️ [관리계획서 (Control Plan)] 파일을 먼저 업로드해 주세요.',
+            '⚠️ Please upload the [Control Plan] file first.'
+          ), 'error');
+          alert(bi(
+            '⚠️ 상위 기준 문서인 [관리계획서 (Control Plan)] 파일(필수)을 선택해 주세요.',
+            '⚠️ Please select the master reference document, [Control Plan] (required).'
+          ));
+          return;
+        }
+
+        const cpMatrix = getMatrixFromDocData('cp');
+        if (!cpMatrix || cpMatrix.length === 0) {
+          showToast(bi(
+            '⚠️ [관리계획서] 파일에서 파싱된 데이터가 없습니다. 파일 업로드가 완료되었는지 확인해 주세요.',
+            '⚠️ No parsed data found in the [Control Plan] file. Please confirm the upload finished successfully.'
+          ), 'error');
+          alert(bi(
+            '⚠️ [관리계획서] 파일에서 데이터를 읽지 못했습니다. 파일 파싱 완료 후 다시 시도해 주세요.',
+            '⚠️ Could not read data from the [Control Plan] file. Please wait for parsing to finish and try again.'
+          ));
+          return;
+        }
+
+        analysisResults = [];
+        const cpParsed = parseControlPlan(cpMatrix);
+        if (!cpParsed || cpParsed.length === 0) {
+          showToast(bi(
+            '⚠️ 관리계획서 시트에서 공정/특성 행을 찾지 못했습니다. 시트 선택 상태를 확인해 주세요.',
+            '⚠️ Could not find process/characteristic rows in the Control Plan sheet. Please check the selected sheet.'
+          ), 'error');
+        }
+
+        const targetDocs = {};
+        const uploadedDocNames = [];
+
+        ['is', 'eq', 'sc', 'wc', 'pf'].forEach(key => {
+          if (isDocUploaded(key)) {
+            const matrix = getMatrixFromDocData(key);
+            const docName = DOC_KEYS[key];
+            if (key === 'is') {
+              targetDocs[docName] = parseInspectionStandardDoc(matrix);
+            } else if (key === 'sc') {
+              targetDocs[docName] = parseScrewLogDoc(matrix);
+            } else {
+              targetDocs[docName] = parseGenericDoc(matrix, docName);
+            }
+            uploadedDocNames.push(docName);
+          }
+        });
+
+        cpParsed.forEach(cpItem => {
+          const rawMethod = cpItem.rawMethod;
+          const normalizedTargetDoc = normalizeTargetDoc(rawMethod);
+
+          if (!normalizedTargetDoc) {
+            analysisResults.push({
+              rawMethod: rawMethod || '(미기재)',
+              targetDoc: '비대상 문서',
+              processName: cpItem.processName,
+              chosenKeyword: cpItem.productChar || cpItem.processChar || cpItem.workElem || '-',
+              chosenType: '비대상 (SKIP)',
+              simPercent: 0,
+              cpSpec: formatCpSpecWithUnit(cpItem.spec, cpItem.unit),
+              targetKeyword: '-',
+              targetSpec: '-',
+              status: 'SKIPPED',
+              detailNote: `관리표준/기록방법 [${rawMethod || '미기재'}] 이(가) 4대 검사 대상 문서에 해당하지 않아 검사 패스(SKIPPED) 처리`
+            });
+            return;
+          }
+
+          const isFileUploaded = uploadedDocNames.includes(normalizedTargetDoc);
+          if (!isFileUploaded) {
+            analysisResults.push({
+              rawMethod: rawMethod,
+              targetDoc: normalizedTargetDoc,
+              processName: cpItem.processName,
+              chosenKeyword: cpItem.productChar || cpItem.processChar || cpItem.workElem || '-',
+              chosenType: '미검사',
+              simPercent: 0,
+              cpSpec: cpItem.spec,
+              targetKeyword: '-',
+              targetSpec: '-',
+              status: 'SKIPPED',
+              detailNote: `지정 문서 [${normalizedTargetDoc}] 파일이 업로드되지 않아 검사 패스`
+            });
+            return;
+          }
+
+          const targetItems = targetDocs[normalizedTargetDoc] || [];
+
+          if (normalizedTargetDoc === '검사표준서') {
+            const rawCpProduct = cpItem.productChar || cpItem.processChar || '';
+            const normCpProduct = normalizeProductFeature(rawCpProduct);
+
+            if (!normCpProduct || isDashOrEmpty(rawCpProduct)) return;
+
+            const exactTItem = targetItems.find(tItem => {
+              const normTargetProduct = normalizeProductFeature(tItem.productChar || tItem.keyword || '');
+              return normTargetProduct === normCpProduct;
+            });
+
+            if (exactTItem) {
+              const isVerification = verifyInspectionStandardMatch(cpItem, exactTItem);
+              const status = isVerification.isMatch ? 'MATCH' : 'MISMATCH';
+              analysisResults.push({
+                rawMethod: rawMethod,
+                targetDoc: normalizedTargetDoc,
+                processName: cpItem.processName,
+                chosenKeyword: cpItem.productChar || rawCpProduct || '-',
+                chosenType: '제품특성 Exact Match',
+                simPercent: 100,
+                cpSpec: formatCpSpecWithUnit(cpItem.spec, cpItem.unit),
+                targetKeyword: exactTItem.productChar || exactTItem.keyword || '-',
+                targetSpec: isVerification.targetDisplaySpec || exactTItem.spec || '-',
+                status: status,
+                detailNote: isVerification.detailNote,
+                paramResults: isVerification.paramResults
+              });
+
+              return;
+            }
+
+            let maxSim = 0;
+            let bestFuzzyCandidate = null;
+            targetItems.forEach(tItem => {
+              const tProd = tItem.productChar || tItem.keyword || '';
+              const sim = calculateKeywordMatchScore(rawCpProduct, tProd);
+              if (sim > maxSim) {
+                maxSim = sim;
+                bestFuzzyCandidate = tItem;
+              }
+            });
+
+            const simPct = Math.round(maxSim * 100);
+            if (maxSim >= 0.70 && bestFuzzyCandidate) {
+              const candText = bestFuzzyCandidate.productChar || bestFuzzyCandidate.keyword || '-';
+              const isVerification = verifyInspectionStandardMatch(cpItem, bestFuzzyCandidate);
+              analysisResults.push({
+                rawMethod: rawMethod,
+                targetDoc: normalizedTargetDoc,
+                processName: cpItem.processName,
+                chosenKeyword: cpItem.productChar || rawCpProduct || '-',
+                chosenType: `제품특성 유사도 ${simPct}% (검토필요)`,
+                simPercent: simPct,
+                cpSpec: formatCpSpecWithUnit(cpItem.spec, cpItem.unit),
+                targetKeyword: candText,
+                targetSpec: isVerification.targetDisplaySpec || bestFuzzyCandidate.spec || '-',
+                status: 'REVIEW',
+                detailNote: `🔍 [REVIEW - 유사도 ${simPct}%] 검사표준서 제품특성 '${rawCpProduct}' Exact Match 없음. 가장 유사한 후보 발견: '${candText}'.\n` + isVerification.detailNote,
+                paramResults: isVerification.paramResults
+              });
+            } else {
+              analysisResults.push({
+                rawMethod: rawMethod,
+                targetDoc: normalizedTargetDoc,
+                processName: cpItem.processName,
+                chosenKeyword: cpItem.productChar || rawCpProduct || '-',
+                chosenType: '제품특성 미존재',
+                simPercent: simPct,
+                cpSpec: formatCpSpecWithUnit(cpItem.spec, cpItem.unit),
+                targetKeyword: bestFuzzyCandidate ? (bestFuzzyCandidate.productChar || bestFuzzyCandidate.keyword) : '-',
+                targetSpec: bestFuzzyCandidate ? (bestFuzzyCandidate.nominal || bestFuzzyCandidate.spec) : '-',
+                status: 'MISSING',
+                detailNote: `❌ [MISSING] 검사표준서 제품특성 '${rawCpProduct}' 일치 항목 없음.`
+              });
+            }
+            return;
+          }
+
+          let k1 = cpItem.processChar;
+          let k2 = cpItem.workElem;
+
+          const hasK1 = k1 && !isDashOrEmpty(k1);
+          let hasK2 = k2 && !isDashOrEmpty(k2);
+
+          if (!hasK1 && !hasK2) return;
+
+          // [1단계] 관리계획서의 공정특성에 있는 항목이 대상문서 항목에 100% 일치하는 항목이 있을 경우 채택 후 규격 비교로 판정
+          if (hasK1) {
+            const { cpIndex: cpIdx1 } = parseIndexedKeyword(k1);
+            const exactTItem1 = targetItems.find(tItem => checkExactKeywordMatch(k1, tItem, cpIdx1));
+            if (exactTItem1) {
+              // 사출속도1/사출속도2처럼 번호가 붙은 CP 항목이 대상문서엔 "85/45±10" 같은
+              // 단일 통합 항목으로 표기된 경우, 인덱스에 맞는 값만 잘라내어 비교한다.
+              const slicedSpec1 = extractTargetSpecForIndex(exactTItem1.spec, cpIdx1);
+              const tItemForCompare1 = (slicedSpec1 !== exactTItem1.spec)
+                ? Object.assign({}, exactTItem1, { spec: slicedSpec1 })
+                : exactTItem1;
+              const specCheck1 = verifySpecAndUnitMatch(cpItem, tItemForCompare1);
+              analysisResults.push({
+                rawMethod: rawMethod,
+                targetDoc: normalizedTargetDoc,
+                processName: cpItem.processName,
+                chosenKeyword: k1,
+                chosenType: '공정특성명 (100% Exact Match)',
+                simPercent: 100,
+                cpSpec: cpItem.spec,
+                targetKeyword: getTargetDisplayKeyword(exactTItem1),
+                targetSpec: formatCpSpecWithUnit(slicedSpec1, exactTItem1.unit) || '-',
+                status: specCheck1.status,
+                detailNote: specCheck1.detailNote
+              });
+              return;
+            }
+          }
+
+          // [2단계] 1의 경우가 없을 경우 관리계획서의 작업요소에 있는 항목이 대상문서 항목에 100% 일치하는 항목이 있을 경우 채택 후 규격 비교로 판정
+          if (hasK2) {
+            const { cpIndex: cpIdx2 } = parseIndexedKeyword(k2);
+            const exactTItem2 = targetItems.find(tItem => checkExactKeywordMatch(k2, tItem, cpIdx2));
+            if (exactTItem2) {
+              const slicedSpec2 = extractTargetSpecForIndex(exactTItem2.spec, cpIdx2);
+              const tItemForCompare2 = (slicedSpec2 !== exactTItem2.spec)
+                ? Object.assign({}, exactTItem2, { spec: slicedSpec2 })
+                : exactTItem2;
+              const specCheck2 = verifySpecAndUnitMatch(cpItem, tItemForCompare2);
+              analysisResults.push({
+                rawMethod: rawMethod,
+                targetDoc: normalizedTargetDoc,
+                processName: cpItem.processName,
+                chosenKeyword: k2,
+                chosenType: '작업요소명 (100% Exact Match)',
+                simPercent: 100,
+                cpSpec: cpItem.spec,
+                targetKeyword: getTargetDisplayKeyword(exactTItem2),
+                targetSpec: formatCpSpecWithUnit(slicedSpec2, exactTItem2.unit) || '-',
+                status: specCheck2.status,
+                detailNote: specCheck2.detailNote
+              });
+              return;
+            }
+          }
+
+          // [3단계] 2의 경우가 없을 경우 관리계획서의 공정특성에 있는 항목이 대상문서 항목에 유사도 70% 이상 만족하는 경우가 있을 경우 채택 후 판정결과는 REVIEW
+          if (hasK1) {
+            let maxSim1 = 0;
+            let bestCandidate1 = null;
+            targetItems.forEach(tItem => {
+              const targetText = tItem.keyword || tItem.combinedKeyword || '';
+              const sim = calculateKeywordMatchScore(k1, targetText);
+              if (sim > maxSim1) {
+                maxSim1 = sim;
+                bestCandidate1 = tItem;
+              }
+            });
+
+            if (maxSim1 >= 0.70 && bestCandidate1) {
+              const simPct = Math.round(maxSim1 * 100);
+              const candText = getTargetDisplayKeyword(bestCandidate1);
+              const { cpIndex: cpIdx1r } = parseIndexedKeyword(k1);
+              const slicedSpec1r = extractTargetSpecForIndex(bestCandidate1.spec, cpIdx1r);
+              analysisResults.push({
+                rawMethod: rawMethod,
+                targetDoc: normalizedTargetDoc,
+                processName: cpItem.processName,
+                chosenKeyword: k1,
+                chosenType: `공정특성 유사도 ${simPct}% (검토필요)`,
+                simPercent: simPct,
+                cpSpec: cpItem.spec,
+                targetKeyword: candText,
+                targetSpec: formatCpSpecWithUnit(slicedSpec1r, bestCandidate1.unit) || '-',
+                status: 'REVIEW',
+                detailNote: `🔍 [REVIEW - 유사도 ${simPct}%] 공정특성 Exact Match 없음. 가장 유사한 후보 발견: '${candText}'. 작업자 직접 동일 여부 확인 필요.`
+              });
+              return;
+            }
+          }
+
+          // [4단계] 3의 경우가 없을 경우 관리계획서의 작업요소에 있는 항목이 대상문서 항목에 유사도 70% 이상 만족하는 경우가 있을 경우 채택 후 판정결과는 REVIEW
+          if (hasK2) {
+            let maxSim2 = 0;
+            let bestCandidate2 = null;
+            targetItems.forEach(tItem => {
+              const targetText = tItem.keyword || tItem.combinedKeyword || '';
+              const sim = calculateKeywordMatchScore(k2, targetText);
+              if (sim > maxSim2) {
+                maxSim2 = sim;
+                bestCandidate2 = tItem;
+              }
+            });
+
+            if (maxSim2 >= 0.70 && bestCandidate2) {
+              const simPct = Math.round(maxSim2 * 100);
+              const candText = getTargetDisplayKeyword(bestCandidate2);
+              const { cpIndex: cpIdx2r } = parseIndexedKeyword(k2);
+              const slicedSpec2r = extractTargetSpecForIndex(bestCandidate2.spec, cpIdx2r);
+              analysisResults.push({
+                rawMethod: rawMethod,
+                targetDoc: normalizedTargetDoc,
+                processName: cpItem.processName,
+                chosenKeyword: k2,
+                chosenType: `작업요소 유사도 ${simPct}% (검토필요)`,
+                simPercent: simPct,
+                cpSpec: cpItem.spec,
+                targetKeyword: candText,
+                targetSpec: formatCpSpecWithUnit(slicedSpec2r, bestCandidate2.unit) || '-',
+                status: 'REVIEW',
+                detailNote: `🔍 [REVIEW - 유사도 ${simPct}%] 작업요소 Exact Match 없음. 가장 유사한 후보 발견: '${candText}'. 작업자 직접 동일 여부 확인 필요.`
+              });
+              return;
+            }
+          }
+
+          // [5단계] 4의 경우가 없을 경우 유사도 70% 미만이므로 MISSING으로 판별
+          analysisResults.push({
+            rawMethod: rawMethod,
+            targetDoc: normalizedTargetDoc,
+            processName: cpItem.processName,
+            chosenKeyword: k1 || k2 || '-',
+            chosenType: 'Exact Match 및 유사도 기준 미달',
+            simPercent: 0,
+            cpSpec: cpItem.spec,
+            targetKeyword: '-',
+            targetSpec: '-',
+            status: 'MISSING',
+            detailNote: `❌ [MISSING] 공정특성/작업요소 Exact Match 없음 및 최고 유사도 70% 미만.`
+          });
+        });
+
+        renderDashboard();
+        const dashEl = document.getElementById('dashboard-section');
+        if (dashEl) {
+          dashEl.scrollIntoView({ behavior: 'smooth' });
+        }
+        showToast(bi('정합성 검사가 성공적으로 완료되었습니다!', 'Consistency audit completed successfully!'), 'success');
+      } catch (err) {
+        console.error('runAnalysis 실행 중 오류 발생:', err);
+        showToast(bi(
+          `❌ 정합성 검사 중 오류가 발생했습니다: ${err.message}`,
+          `❌ An error occurred during the consistency audit: ${err.message}`
+        ), 'error');
+        alert(`❌ 정합성 검사 실행 오류: ${err.message}`);
+      }
+    }
+
+    function renderDashboard() {
+      document.getElementById('dashboard-section').classList.remove('hidden');
+
+      const grandTotal = analysisResults.length;
+      const total = analysisResults.filter(r => r.status !== 'SKIPPED').length;
+      const match = analysisResults.filter(r => r.status === 'MATCH').length;
+      const mismatch = analysisResults.filter(r => r.status === 'MISMATCH').length;
+      const unitMismatch = analysisResults.filter(r => r.status === 'MISMATCH (단위)').length;
+      const missing = analysisResults.filter(r => r.status === 'MISSING').length;
+      const review = analysisResults.filter(r => r.status === 'REVIEW').length;
+      const skipped = analysisResults.filter(r => r.status === 'SKIPPED').length;
+
+      document.getElementById('metric-grand-total').innerText = grandTotal;
+      document.getElementById('metric-total').innerText = total;
+      document.getElementById('metric-match').innerText = match;
+      document.getElementById('metric-mismatch').innerText = mismatch;
+      document.getElementById('metric-unit-mismatch').innerText = unitMismatch;
+      document.getElementById('metric-missing').innerText = missing;
+      document.getElementById('metric-review').innerText = review;
+      document.getElementById('metric-skipped').innerText = skipped;
+
+      applyFilters();
+    }
+
+    function applyFilters() {
+      const docFilter = document.getElementById('filter-doc').value;
+      const statusFilter = document.getElementById('filter-status').value;
+      const searchKey = document.getElementById('search-keyword').value.toLowerCase();
+
+      const filtered = analysisResults.filter(r => {
+        const matchDoc = docFilter === 'ALL' || r.targetDoc === docFilter;
+        const matchStatus = statusFilter === 'ALL' || r.status === statusFilter;
+        const matchSearch = !searchKey ||
+          r.chosenKeyword.toLowerCase().includes(searchKey) ||
+          r.processName.toLowerCase().includes(searchKey) ||
+          r.cpSpec.toLowerCase().includes(searchKey) ||
+          r.rawMethod.toLowerCase().includes(searchKey) ||
+          r.targetDoc.toLowerCase().includes(searchKey);
+
+        return matchDoc && matchStatus && matchSearch;
+      });
+
+      const tbody = document.getElementById('result-tbody');
+      if (filtered.length === 0) {
+        const emptyMsg = currentLang === 'eng' ? 'No inspection result items match the selected filter criteria.' : '조건에 일치하는 결과 항목이 없습니다.';
+        tbody.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-slate-500">${emptyMsg}</td></tr>`;
+        return;
+      }
+
+      const t = i18n[currentLang] || i18n.kor;
+
+      tbody.innerHTML = filtered.map(r => {
+        let statusBadge = '';
+        if (r.status === 'MATCH') {
+          statusBadge = `
+            <div class="px-3 py-1.5 rounded-lg bg-emerald-950/90 text-emerald-300 border border-emerald-700/80 font-bold text-center flex flex-col items-center justify-center min-w-[110px] shadow-sm">
+              <span class="text-xs leading-tight tracking-wider">MATCH</span>
+              <span class="text-[11px] font-normal text-emerald-400/90 mt-0.5">${t.badgeMatchSub}</span>
+            </div>`;
+        } else if (r.status === 'MISMATCH (단위)') {
+          statusBadge = `
+            <div class="px-3 py-1.5 rounded-lg bg-orange-950/90 text-orange-300 border border-orange-700/80 font-bold text-center flex flex-col items-center justify-center min-w-[110px] shadow-sm">
+              <span class="text-xs leading-tight tracking-wider">MISMATCH</span>
+              <span class="text-[11px] font-normal text-orange-400/90 mt-0.5">${t.badgeUnitMismatchSub}</span>
+            </div>`;
+        } else if (r.status === 'MISMATCH') {
+          statusBadge = `
+            <div class="px-3 py-1.5 rounded-lg bg-rose-950/90 text-rose-300 border border-rose-700/80 font-bold text-center flex flex-col items-center justify-center min-w-[110px] shadow-sm">
+              <span class="text-xs leading-tight tracking-wider">MISMATCH</span>
+              <span class="text-[11px] font-normal text-rose-400/90 mt-0.5">${t.badgeMismatchSub}</span>
+            </div>`;
+        } else if (r.status === 'MISSING') {
+          statusBadge = `
+            <div class="px-3 py-1.5 rounded-lg bg-amber-950/90 text-amber-300 border border-amber-700/80 font-bold text-center flex flex-col items-center justify-center min-w-[110px] shadow-sm">
+              <span class="text-xs leading-tight tracking-wider">MISSING</span>
+              <span class="text-[11px] font-normal text-amber-400/90 mt-0.5">${t.badgeMissingSub}</span>
+            </div>`;
+        } else if (r.status === 'REVIEW') {
+          statusBadge = `
+            <div class="px-3 py-1.5 rounded-lg bg-purple-950/90 text-purple-300 border border-purple-700/80 font-bold text-center flex flex-col items-center justify-center min-w-[110px] shadow-sm">
+              <span class="text-xs leading-tight tracking-wider">REVIEW</span>
+              <span class="text-[11px] font-normal text-purple-400/90 mt-0.5">${t.badgeReviewSub}</span>
+            </div>`;
+        } else {
+          statusBadge = `
+            <div class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 border border-slate-700 font-bold text-center flex flex-col items-center justify-center min-w-[110px] shadow-sm">
+              <span class="text-xs leading-tight tracking-wider">SKIPPED</span>
+              <span class="text-[11px] font-normal text-slate-400 mt-0.5">${t.badgeSkippedSub}</span>
+            </div>`;
+        }
+
+        const displayTargetDoc = currentLang === 'eng' ? translateTextToEng(r.targetDoc) : r.targetDoc;
+        const displayChosenType = currentLang === 'eng' ? translateTextToEng(r.chosenType) : r.chosenType;
+        const displayDetailNote = currentLang === 'eng' ? translateTextToEng(r.detailNote) : r.detailNote;
+        const typePrefix = currentLang === 'eng' ? 'Category:' : '채택구분:';
+
+        const formattedTargetSpec = String(r.targetSpec || '-').replace(/\n/g, '<br>');
+        const formattedDetailNote = String(displayDetailNote || '-').replace(/\n/g, '<br>');
+
+        let paramTableHtml = '';
+        if (r.paramResults && Array.isArray(r.paramResults) && r.paramResults.length > 0) {
+          paramTableHtml = `
+            <details class="mt-2.5 bg-slate-900/90 rounded-xl p-3 border border-slate-700/80 shadow-lg">
+              <summary class="cursor-pointer text-xs font-bold text-blue-300 hover:text-blue-200 flex items-center justify-between select-none">
+                <span class="flex items-center space-x-1.5">
+                  <i data-lucide="table-properties" class="w-4 h-4 text-cyan-400"></i>
+                  <span>제품특성 '${r.chosenKeyword}' 항목별 14개 상세 비교 표 보기</span>
+                </span>
+                <span class="text-[10px] px-2 py-0.5 rounded font-mono font-bold ${r.status === 'MATCH' ? 'bg-emerald-950 text-emerald-300 border border-emerald-700' : 'bg-rose-950 text-rose-300 border border-rose-700'}">${r.status}</span>
+              </summary>
+              <div class="mt-2.5 overflow-x-auto rounded-lg border border-slate-800">
+                <table class="w-full text-xs text-left border-collapse">
+                  <thead>
+                    <tr class="bg-slate-800/90 text-slate-300 font-semibold border-b border-slate-700">
+                      <th class="p-2 w-1/4">비교 항목</th>
+                      <th class="p-2 w-1/3">관리계획서 (CP)</th>
+                      <th class="p-2 w-1/3">검사표준서 (IS)</th>
+                      <th class="p-2 text-center w-1/6">결과</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-800/80">
+                    ${r.paramResults.map(p => `
+                      <tr class="${p.status === 'MATCH' ? 'hover:bg-slate-800/40 text-slate-300' : 'bg-rose-950/60 text-rose-200 font-semibold'}">
+                        <td class="p-2 font-medium">${p.param}</td>
+                        <td class="p-2 font-mono text-slate-200">${p.cpVal}</td>
+                        <td class="p-2 font-mono text-slate-200">${p.tVal}</td>
+                        <td class="p-2 text-center">
+                          <span class="px-2 py-0.5 rounded text-[10px] font-bold ${p.status === 'MATCH' ? 'bg-emerald-950 text-emerald-300 border border-emerald-800' : 'bg-rose-900 text-rose-200 border border-rose-600 shadow-sm'}">${p.status}</span>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          `;
+        }
+
+        return `
+          <tr class="hover:bg-slate-800/60 transition">
+            <td class="p-3">${statusBadge}</td>
+            <td class="p-3 font-mono text-slate-300">${r.rawMethod}</td>
+            <td class="p-3 font-medium text-slate-200">${displayTargetDoc}</td>
+            <td class="p-3">
+              <div class="font-semibold text-blue-300">${r.chosenKeyword}</div>
+              <div class="text-[10px] text-slate-500">${typePrefix} ${displayChosenType} (${r.simPercent}%)</div>
+            </td>
+            <td class="p-3 font-mono text-slate-200 bg-slate-900/30 rounded">${r.cpSpec || '-'}</td>
+            <td class="p-3">
+              <div class="text-slate-300 font-medium">${r.targetKeyword}</div>
+              <div class="font-mono text-amber-300/90 text-[11px] bg-slate-900/30 rounded leading-relaxed">${formattedTargetSpec}</div>
+            </td>
+            <td class="p-3 text-slate-400 text-[11px] leading-relaxed">
+              <div>${formattedDetailNote}</div>
+              ${paramTableHtml}
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      if (window.lucide) {
+        lucide.createIcons();
+      }
+    }
+
+    async function exportExcelWithHighlight() {
+      if (analysisResults.length === 0) return;
+
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet('QMS정합성검사결과_형광펜');
+
+      ws.columns = [
+        { header: '판정상태', key: 'status', width: 16 },
+        { header: '관리기록방법 (원본)', key: 'rawMethod', width: 22 },
+        { header: '대상 문서명', key: 'targetDoc', width: 18 },
+        { header: '채택 검색키워드', key: 'chosenKeyword', width: 24 },
+        { header: '키워드 구분', key: 'chosenType', width: 22 },
+        { header: '유사도(%)', key: 'simPercent', width: 12 },
+        { header: '관리계획서 규격 (CP)', key: 'cpSpec', width: 25 },
+        { header: '대상문서 매칭키워드', key: 'targetKeyword', width: 24 },
+        { header: '대상문서 규격', key: 'targetSpec', width: 25 },
+        { header: '상세 분석 사유', key: 'detailNote', width: 45 }
+      ];
+
+      const headerRow = ws.getRow(1);
+      headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+      headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
+
+      analysisResults.forEach(r => {
+        const row = ws.addRow({
+          status: r.status,
+          rawMethod: r.rawMethod,
+          targetDoc: currentLang === 'eng' ? translateTextToEng(r.targetDoc) : r.targetDoc,
+          chosenKeyword: r.chosenKeyword,
+          chosenType: currentLang === 'eng' ? translateTextToEng(r.chosenType) : r.chosenType,
+          simPercent: r.simPercent,
+          cpSpec: r.cpSpec,
+          targetKeyword: r.targetKeyword,
+          targetSpec: r.targetSpec,
+          detailNote: currentLang === 'eng' ? translateTextToEng(r.detailNote) : r.detailNote
+        });
+
+        let fillColor = 'FFFFFFFF';
+        let fontColor = 'FF000000';
+
+        if (r.status === 'MISMATCH') {
+          fillColor = 'FFFFC7CE';
+          fontColor = 'FF9C0006';
+        } else if (r.status === 'MISMATCH (단위)') {
+          fillColor = 'FFFFEDD5';
+          fontColor = 'FFC2410C';
+        } else if (r.status === 'MISSING') {
+          fillColor = 'FFFEF08A';
+          fontColor = 'FF854D0E';
+        } else if (r.status === 'REVIEW') {
+          fillColor = 'FFE9D5FF';
+          fontColor = 'FF581C87';
+        } else if (r.status === 'MATCH') {
+          fillColor = 'FFDCFCE7';
+          fontColor = 'FF14532D';
+        } else if (r.status === 'SKIPPED') {
+          fillColor = 'FFF1F5F9';
+          fontColor = 'FF475569';
+        }
+
+        row.eachCell((cell) => {
+          cell.fill = {
+            type: 'pattern',
+            pattern: 'solid',
+            fgColor: { argb: fillColor }
+          };
+          cell.font = { name: '맑은 고딕', size: 10, color: { argb: fontColor }, bold: r.status !== 'MATCH' };
+          cell.border = {
+            top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+            right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+          };
+        });
+      });
+
+      const buffer = await wb.xlsx.writeBuffer();
+      saveAs(new Blob([buffer]), `QMS_종합정합성검사_형광펜리포트_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    }
+
+    function resetAll() {
+      ['cp', 'is', 'eq', 'sc', 'wc', 'pf'].forEach(key => {
+        delete docData[key];
+        const fileInput = document.getElementById(`file-${key}`);
+        if (fileInput) {
+          fileInput.value = '';
+        }
+        updateDocUI(key);
+      });
+
+      analysisResults = [];
+
+      const searchInput = document.getElementById('search-keyword');
+      if (searchInput) searchInput.value = '';
+
+      const filterDoc = document.getElementById('filter-doc');
+      if (filterDoc) filterDoc.value = 'ALL';
+
+      const filterStatus = document.getElementById('filter-status');
+      if (filterStatus) filterStatus.value = 'ALL';
+
+      const tbody = document.getElementById('result-tbody');
+      if (tbody) tbody.innerHTML = '';
+
+      const dashSection = document.getElementById('dashboard-section');
+      if (dashSection) dashSection.classList.add('hidden');
+    }
+  </script>
+</body>
+
+</html>
